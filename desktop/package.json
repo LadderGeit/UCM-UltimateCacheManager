@@ -1,0 +1,46 @@
+{
+  "name": "ultimate-cache-manager-desktop",
+  "productName": "Ultimate Cache Manager",
+  "license": "MIT",
+  "version": "0.7.0",
+  "description": "Visual editors for RuneScape private server cache data.",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "engine": "node scripts/build-engine.js",
+    "pack": "node scripts/package.js",
+    "dist": "node scripts/package.js msi",
+    "postinstall": "node --experimental-require-module node_modules/electron/install.js"
+  },
+  "build": {
+    "appId": "dev.laddergoat.ucm",
+    "productName": "Ultimate Cache Manager",
+    "electronLanguages": ["en-US"],
+    "files": [
+      "main.js",
+      "engine.js",
+      "preload.js",
+      "log.js",
+      "package.json",
+      "src/**/*",
+      "build/icon.png",
+      "!node_modules/**/*"
+    ],
+    "extraResources": [
+      { "from": "engine", "to": "engine" }
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "win": {
+      "target": "dir",
+      "icon": "build/icon.ico"
+    }
+  },
+  "devDependencies": {
+    "electron": "44.4.3",
+    "electron-builder": "26.15.3"
+  }
+}

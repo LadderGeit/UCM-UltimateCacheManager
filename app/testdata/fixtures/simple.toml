@@ -1,0 +1,106 @@
+[0]
+x = 0
+y = 0
+width = 512
+height = 334
+content = 0
+parent = -1
+
+[0.cs2]
+align_x = "Min"
+align_y = "Min"
+align_width = "Abs"
+align_height = "Abs"
+actions = []
+
+[0.cs2.Layer]
+scroll_width = 0
+scroll_height = 0
+no_click_through = false
+
+[1]
+x = 10
+y = 10
+width = 200
+height = 100
+content = 0
+parent = 0
+
+[1.cs2]
+align_x = "Min"
+align_y = "Min"
+align_width = "Abs"
+align_height = "Abs"
+actions = []
+
+[1.cs2.Layer]
+scroll_width = 0
+scroll_height = 0
+no_click_through = false
+
+[2]
+x = 5
+y = 5
+width = 80
+height = 14
+content = 0
+parent = 1
+
+[2.cs2]
+align_x = "Min"
+align_y = "Min"
+align_width = "Abs"
+align_height = "Abs"
+actions = []
+
+[2.cs2.Text]
+alignment_x = "Min"
+alignment_y = "Center"
+font = 495
+line_height = 0
+text = "Child A"
+shadowed = true
+color = -3305141
+
+[3]
+x = 5
+y = 25
+width = 80
+height = 14
+content = 0
+parent = 1
+
+[3.cs2]
+align_x = "Min"
+align_y = "Min"
+align_width = "Abs"
+align_height = "Abs"
+actions = []
+
+[3.cs2.Text]
+alignment_x = "Min"
+alignment_y = "Center"
+font = 495
+line_height = 0
+text = "Child B"
+shadowed = true
+color = -3305141
+
+[4]
+x = 250
+y = 10
+width = 60
+height = 20
+content = 0
+parent = 0
+
+[4.cs2]
+align_x = "Min"
+align_y = "Min"
+align_width = "Abs"
+align_height = "Abs"
+actions = []
+
+[4.cs2.Sprite]
+sprite = 297
+tiling = false

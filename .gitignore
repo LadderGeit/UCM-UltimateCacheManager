@@ -1,0 +1,34 @@
+# node (tests only)
+node_modules/
+package-lock.json
+# ...except the desktop shell's, which pins the Electron build it ships.
+!desktop/package-lock.json
+
+# python
+__pycache__/
+*.pyc
+
+# scratch output from the cache tools
+widget*.json
+*.zip
+*.exe
+
+# local machine paths - each contributor points the Python tools at their own
+# server checkout (see editors/interface-editor/tools/py/cachepath.py).
+# Never commit these: they leak local directory structure.
+cache-path.txt
+
+# a cache must never be committed here. The editor reads the folders you pick
+# in the browser; the Python tools read the path you configure above.
+**/data/cache/
+*.dat2
+main_file_cache.*
+
+# editors / os
+.vscode/
+.idea/
+*.iml
+Thumbs.db
+desktop.ini
+.DS_Store
+

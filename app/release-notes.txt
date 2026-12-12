@@ -1,0 +1,9 @@
+0.7.0:
+- UCM is now free and open source (MIT)
+- Interface Editor: you now provide your own sprites, UCM no longer ships any
+
+0.6.7:
+- Added the ability to create custom tables and set it's drop rate in the Drop Table Editor, useful for servers which support it
+- Added a "Simulate" button in the Drop Table Editor, results are appended in the drop tables themselves as an extra column
+- Fixed an issue where the World Editor would refuse to draw objects
+- Fixed an issue where the World Editor would run out of memory causing the app to freeze

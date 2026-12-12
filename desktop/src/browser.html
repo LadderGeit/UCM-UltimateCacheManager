@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; font-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'">
+<title>Browser - Ultimate Cache Manager</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="titlebar">
+  <div class="tb-brand">
+    <img class="tb-logo" src="img/logo.png" alt="">
+    <span class="tb-name">Browser</span>
+  </div>
+  <div class="tb-spring"></div>
+  <div class="tb-window" id="tb-window">
+    <button id="win-min" title="Minimise" aria-label="Minimise"><svg viewBox="0 0 10 10"><path d="M1 5h8"/></svg></button>
+    <button id="win-max" title="Maximise" aria-label="Maximise"><svg viewBox="0 0 10 10"><path id="win-max-icon" d="M1.5 1.5h7v7h-7z"/></svg></button>
+    <button id="win-close" class="close" title="Close" aria-label="Close"><svg viewBox="0 0 10 10"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7"/></svg></button>
+  </div>
+</header>
+
+<main id="view">
+  <div class="starting" id="starting">Starting…</div>
+</main>
+
+<footer id="status">
+  <span id="status-text"></span>
+  <span id="status-engine"></span>
+</footer>
+
+<div id="layer"></div>
+
+<script type="module" src="js/browserapp.js"></script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64"
+     role="img" aria-label="Ultimate Cache Manager">
+  <title>Ultimate Cache Manager</title>
+  <defs>
+    <linearGradient id="ucmGold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffe9a8"/>
+      <stop offset=".45" stop-color="#e6b34d"/>
+      <stop offset="1" stop-color="#9c6a2b"/>
+    </linearGradient>
+  </defs>
+  <!-- Three stacked plates: layers of a cache, and the layer model the
+       editors work in. Drawn bottom-up so the upper plates overlap. -->
+  <g fill="url(#ucmGold)">
+    <path d="M32 35 56 46 32 57 8 46Z" opacity=".4"/>
+    <path d="M32 21 56 32 32 43 8 32Z" opacity=".68"/>
+    <path d="M32 7 56 18 32 29 8 18Z"/>
+  </g>
+</svg>

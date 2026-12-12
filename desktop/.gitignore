@@ -1,0 +1,4 @@
+node_modules/
+dist/
+# Built by scripts/build-engine.js: the app jar, its libraries and a Java runtime.
+engine/
