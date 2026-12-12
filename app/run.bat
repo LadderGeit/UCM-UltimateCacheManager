@@ -27,5 +27,5 @@ if not exist node_modules\.bin\electron.cmd (
   if errorlevel 1 exit /b 1
 )
 
-REM Anything after run.bat goes to the shell, e.g. --eval= and --capture= (see README).
+REM Anything after run.bat goes to the shell, e.g. --eval= and --capture= (see docs/desktop-shell.md).
 call node_modules\.bin\electron.cmd . %*

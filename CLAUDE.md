@@ -2,11 +2,11 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-`README.md` is long and current: it is the reference for each editor's behaviour, the update check and usage count, and the "Bugs worth recording". Read the relevant section before changing an editor.
+`README.md` is the short overview for users. The reference is `docs/`, one file per subject, all current: `editors.md`, `packed-cache.md`, `world-editor.md`, `interface-editor.md`, `desktop-shell.md`, `updates.md` (the update check and usage count), `development.md` and `bugs.md`. Read the relevant one before changing an editor, and keep it current with the change; keep the README short.
 
 ## What this is
 
-Ultimate Cache Manager (UCM): visual editors for RuneScape private-server cache data, as one Windows desktop app. It edits the **TOML files the cache packer builds from**, never the packed binary cache.
+Ultimate Cache Manager (UCM): visual editors for RuneScape private-server cache data, as one Windows desktop app. It reads either a **TOML cache** (the files a cache packer builds from, edited in place) or a **packed revision 241 cache**, whose changes it saves into the server's own `customs` and `data` files for the server to pack at start (see `docs/packed-cache.md`). It never writes into a packed cache's own files.
 
 It is free and open source (MIT) since 0.7.0, with no accounts or licences.
 
@@ -70,7 +70,7 @@ Some suites take a cache path argument (see `test.bat` for which); without one t
 
 ## Conventions
 
-- Comments explain *why*, in plain full sentences, often recording a measured cause or a past bug. Match that density and voice. The README's "Bugs worth recording" shows the expected rigour: measure before naming a cause.
+- Comments explain *why*, in plain full sentences, often recording a measured cause or a past bug. Match that density and voice. `docs/bugs.md` ("Bugs worth recording") shows the expected rigour: measure before naming a cause.
 - Java is formatted with google-java-format 2.0.0 in AOSP style (`java -jar google-java-format-2.0.0-all-deps.jar --aosp --replace <files>`): 4 spaces, 100 columns. Code that came from elsewhere keeps its own layout: the files with another author's copyright header (RuneLite's in `model/rl/`, `JagexColor`), `HeightCalc` and `tools/parity/client-src`.
 - JavaScript follows the existing style: 2 spaces, single quotes, semicolons, `const` by default, ES modules with no bundler.
 - No magic numbers or hardcoded lists. A value used in more than one place, or whose meaning is not obvious where it stands, gets one named definition that everything uses. Game facts live in one place per side: `GameUnits`, `cache/MapFormat`, `cache/CacheBytes`, `render/Rgb`, `toml/Layers` and `FileNames` in Java, `desktop/src/js/game.js` on the page. Shared page helpers are in `dom.js` (`rowsInView`, `LIST_STEPS`), `menu.js` (`showBelow`) and `worlddialogs.js` (`firstOf`). Limits the engine enforces (id ranges, sizes, counts) are sent to the page with its state, not repeated there. A documented table (opcodes, param ids, flag bits) is itself the naming. When you come across a magic number or hardcoded data outside the work you were asked to do, say where it is and what you would do about it, and leave the fix to the person you work for.
