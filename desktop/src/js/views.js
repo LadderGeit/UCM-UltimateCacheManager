@@ -19,6 +19,7 @@ const KINDS = {
   'login-editor': { title: 'Login Screen Editor', load: () => import('./login.js') },
   'map-editor': { title: 'World Editor', load: () => import('./world.js') },
   'model-viewer': { title: 'Model Viewer', load: () => import('./models.js') },
+  'shop-editor': { title: 'Shop Manager', load: () => import('./shops.js') },
 };
 
 const open = new Map(); // id -> { title, el, ctl }

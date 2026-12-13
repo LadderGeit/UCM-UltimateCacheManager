@@ -8,7 +8,7 @@
 // a set cut into regions can be put back together before any of it is placed.
 // The engine (com.ucm.engine.Library) reads and writes; the board is drawn here.
 
-import { h, ico, clear } from './dom.js';
+import { h, ico, clear, refill, listKeys } from './dom.js';
 import { call, status } from './state.js';
 import * as Dialog from './dialog.js';
 import * as Menu from './menu.js';
@@ -31,6 +31,7 @@ export function library() {
     let placeable = true, placeNote = null;
     const placed = [];
     const list = h('div.wpick-list.wlib-list', { role: 'listbox', 'aria-label': 'Library maps' });
+    listKeys(list);
     const detail = h('div.wpick-detail');
     const sub = h('p.wlib-sub');
     const actions = h('div.wlib-actions');
@@ -60,12 +61,10 @@ export function library() {
       sub.textContent = maps.length
         ? `${maps.length} ${maps.length === 1 ? 'map' : 'maps'}  ·  ${root}`
         : 'Nothing here yet. Import .dat or .pack map files to keep them until you place them.';
-      clear(list).append(...maps.map(m => h('button.wpick-row', {
+      refill(list, maps.map(m => h('button.wpick-row', {
         class: m === chosen ? 'on' : null, role: 'option', 'aria-selected': String(m === chosen),
         onclick: () => { chosen = m; render(); }, ondblclick: () => { chosen = m; finish({ open: m.file }); },
       }, h('span.wpick-name', m.name), h('span.wpick-layer', { class: m.placedIn ? 'waccent' : null }, m.placedIn ? 'placed' : m.region || ''))));
-      const on = list.querySelector('.on');
-      if (on) on.scrollIntoView({ block: 'nearest' });
       openBtn.disabled = !chosen;
       placeBtn.disabled = !chosen || !placeable;
       placeBtn.title = placeNote || '';

@@ -42,6 +42,7 @@ is a small, readable diff.
 | Login Screen Editor | The login screen as the client assembles it. Replace its artwork, and change its text, which UCM writes into your client jar |
 | Browser | Every object, npc, item and sprite in the cache, searched by id or name, with a turning model preview. Opens in its own window |
 | Model Viewer | A folder of loose `.dat` models on a turntable, with any animation from the cache. Turn one into a new object of the server |
+| Shop Manager | Shops as JSON files: stock, prices and currency, with item names and icons. On a server that supports it, which npcs and objects open each shop |
 
 ### Where your changes go
 
@@ -54,6 +55,7 @@ is a small, readable diff.
 | Interface Editor | the interface files | `customs/interfaces` |
 | Login Screen Editor | artwork in the cache's sprites; text in the client jar | text in the client jar; artwork can't be replaced |
 | Model Viewer | nothing (it only reads) | **Use as object…** writes `customs/models` and `customs/objects` |
+| Shop Manager | the folder of shop files you choose | `data/shops`; links in `data/shop-links.json` |
 
 Each folder can be set elsewhere in Settings for a server laid out differently.
 

@@ -8,7 +8,7 @@
 // goes there and comes back as the whole document. Item search and icons are the
 // Drops engine's, which reads the packed cache's items.
 
-import { h, ico, clear, shortPath } from './dom.js';
+import { h, ico, clear, shortPath, refill, listKeys } from './dom.js';
 import { call, status } from './state.js';
 import * as Dialog from './dialog.js';
 import * as Menu from './menu.js';
@@ -42,6 +42,7 @@ export function mountServer(root) {
   const main = h('section.dmain');
   root.append(h('div.drops.server', side, main));
   search.addEventListener('input', () => { filter = search.value; renderList(); });
+  listKeys(list, search);
 
   // --- loading -------------------------------------------------------------------
 
@@ -137,9 +138,7 @@ export function mountServer(root) {
         onclick: () => open(n),
       }, display(n)));
     }
-    clear(list).append(frag);
-    const on = list.querySelector('.ditem.on');
-    if (on) on.scrollIntoView({ block: 'nearest' });
+    refill(list, frag);
   }
 
   // --- the open table ------------------------------------------------------------

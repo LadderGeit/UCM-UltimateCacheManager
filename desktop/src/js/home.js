@@ -36,7 +36,7 @@ const META = {
   'login-editor': { hue: '#4f9fe3', art: 'login', stat: () => null },
   'browser': { hue: '#3fb6c2', art: 'browser', stat: s => s.objects != null && `${n(s.objects)} objects · ${n(s.npcs)} npcs` },
   'model-viewer': { hue: '#d07ab8', art: 'models', stat: () => null },
-  'shop-editor': { hue: '#8a8f98', art: 'shop', stat: () => null },
+  'shop-editor': { hue: '#d4b04c', art: 'shop', stat: () => null },
 };
 // The World Editor leads: it is where most of the time goes, and its picture is the widest.
 // Nine editors in rows of four: three cards span two columns, so each of the three rows is full

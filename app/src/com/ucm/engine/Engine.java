@@ -57,7 +57,6 @@ public final class Engine {
     private static final String APPS = "Apps";
 
     private static final String BROWSERS = "File browsers";
-    private static final String COMING_SOON = "Coming soon";
 
     private static PrintStream protocol;
     private static final Object WRITING = new Object();
@@ -69,6 +68,9 @@ public final class Engine {
      * The Drop Table Editor for a packed cache's server, whose tables are the wiki's (data/drops).
      */
     static final ServerDrops SERVER_DROPS = new ServerDrops();
+
+    /** The Shop Manager's folder, open shop and the server's shop links. */
+    static final Shops SHOPS = new Shops();
 
     /** The Item Manager's open item. */
     static final Items ITEMS = new Items();
@@ -286,6 +288,36 @@ public final class Engine {
                 return SERVER_DROPS.portrait();
             case "sdrops.simulate":
                 return SERVER_DROPS.simulate(p);
+            case "shops.state":
+                return SHOPS.state();
+            case "shops.chooseFolder":
+                return SHOPS.chooseFolder(Json.str(p, "path"));
+            case "shops.list":
+                return SHOPS.list();
+            case "shops.open":
+                return SHOPS.open(Json.str(p, "name"));
+            case "shops.create":
+                return SHOPS.create(p);
+            case "shops.document":
+                return SHOPS.document();
+            case "shops.edit":
+                return SHOPS.edit(p);
+            case "shops.undo":
+                return SHOPS.undo();
+            case "shops.redo":
+                return SHOPS.redo();
+            case "shops.revert":
+                return SHOPS.revert();
+            case "shops.save":
+                return SHOPS.save(Json.bool(p, "force", false));
+            case "shops.source":
+                return SHOPS.source();
+            case "shops.deletePlan":
+                return SHOPS.deletePlan(Json.str(p, "name"));
+            case "shops.delete":
+                return SHOPS.delete(Json.str(p, "name"));
+            case "shops.portrait":
+                return SHOPS.portrait(((Number) p.getOrDefault("id", -1L)).intValue());
             case "items.state":
                 return ITEMS.state();
             case "items.list":
@@ -694,12 +726,13 @@ public final class Engine {
                             BROWSERS,
                             true),
                     editor(
-                            "shop-editor",
-                            "Shop Editor",
-                            "Manage shop stock, prices and restock rates in one table instead of"
-                                + " hand-editing config, with the item list searchable alongside.",
-                            COMING_SOON,
-                            false));
+                            Shops.EDITOR_ID,
+                            "Shop Manager",
+                            "Edit shop stock and prices in any folder of JSON shop files, with"
+                                    + " every item's name and icon. On a server that links shops"
+                                    + " by file, choose which NPCs and objects open them.",
+                            APPS,
+                            true));
 
     private static Map<String, Object> editor(
             String id, String title, String description, String section, boolean available) {

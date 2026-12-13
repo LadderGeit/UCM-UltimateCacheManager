@@ -335,6 +335,19 @@ public final class CustomObjects {
         return out;
     }
 
+    /**
+     * The symbols customs/objects gives its new objects, with their ids: the server adds them to
+     * loc.sym's, so data files (the shop links) can name a new object.
+     */
+    public static Map<String, Integer> symbolIds(Path dir) throws IOException {
+        Map<String, Integer> out = new java.util.LinkedHashMap<>();
+        for (Path f : jsonFiles(dir))
+            for (Map<?, ?> o : objectsIn(f))
+                if (o.get("symbol") instanceof String s && o.get("id") instanceof Integer i)
+                    out.put(s, i);
+        return out;
+    }
+
     /** The symbols customs/objects gives its new objects. */
     public static Set<String> symbols(Path dir) throws IOException {
         Set<String> out = new HashSet<>();

@@ -11,7 +11,7 @@
 // name rows by their index in the document on screen, with its version, so an
 // edit can never land on a row that moved underneath it.
 
-import { h, ico, clear, shortPath } from './dom.js';
+import { h, ico, clear, shortPath, refill, listKeys } from './dom.js';
 import { gameText, plainText } from './gametext.js';
 import { call, status, state } from './state.js';
 import { mountServer } from './serverdrops.js';
@@ -57,6 +57,7 @@ export function mount(root) {
   root.append(h('div.drops', side, main));
 
   search.addEventListener('input', () => { filter = search.value; renderList(); });
+  listKeys(list, search);
 
   // --- loading -------------------------------------------------------------------
 
@@ -155,9 +156,7 @@ export function mount(root) {
         onclick: () => open(n),
       }, n.replace(/_/g, ' ')));
     }
-    clear(list).append(frag);
-    const on = list.querySelector('.ditem.on');
-    if (on) on.scrollIntoView({ block: 'nearest' });
+    refill(list, frag);
   }
 
   // --- the open table ------------------------------------------------------------

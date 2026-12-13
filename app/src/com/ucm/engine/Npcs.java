@@ -13,6 +13,7 @@ import com.ucm.model.rl.ModelMerge;
 import com.ucm.packed.CustomNpcs;
 import com.ucm.packed.JsonText;
 import com.ucm.packed.PackedView;
+import com.ucm.packed.ShopLinks;
 import com.ucm.render.GroundTextures;
 import com.ucm.render.Models3D;
 
@@ -413,6 +414,29 @@ final class Npcs {
         if (copyFrom != null)
             out.put("copyFromDrops", tablesNaming(symbols.npcNames.get(copyFrom), copyFrom));
         out.put("spawns", spawns(id));
+        out.put("shops", shopsOpening(symbol));
+        return out;
+    }
+
+    /**
+     * The shops the server's links file opens from npc [symbol], in its menu's order; null when the
+     * server has no links file, so the page leaves the card out. Read each time: it is one small
+     * file, and the Shop Manager may have just saved it.
+     */
+    private List<String> shopsOpening(String symbol) {
+        Path file = layout == null ? null : layout.shopLinks();
+        if (file == null) return null;
+        List<String> out = new ArrayList<>();
+        if (symbol == null) return out;
+        try {
+            ShopLinks links = ShopLinks.read(file);
+            for (Map<String, Object> e : links.entries()) {
+                if (ShopLinks.strings(e, ShopLinks.NPCS).contains(symbol))
+                    out.addAll(ShopLinks.shopsOf(e));
+            }
+        } catch (IOException | RuntimeException e) {
+            // The Shop Manager says what is wrong with the file; here it opens nothing.
+        }
         return out;
     }
 

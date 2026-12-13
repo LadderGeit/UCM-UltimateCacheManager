@@ -69,6 +69,60 @@ export function clear(el) {
   return el;
 }
 
+/**
+ * Replaces a scrolling list's rows with [rows] (a node or an array of them) where it is scrolled to, then brings the row
+ * marked .on into view only if it is out of it. Clearing a list first scrolls it to the top, and
+ * bringing the chosen row back from there left it at the bottom edge: every click moved the list.
+ */
+export function refill(list, rows) {
+  const top = list.scrollTop;
+  clear(list).append(...(Array.isArray(rows) ? rows : [rows]));
+  list.scrollTop = top;
+  const on = list.querySelector('.on');
+  if (on) on.scrollIntoView({ block: 'nearest' });
+}
+
+/**
+ * Arrow keys, Page Up/Down, Home and End on a list of [role=option] rows, as the Model Viewer's:
+ * the mark moves at once and the row it stops on is opened (clicked) once the keys have been still
+ * for LIST_SETTLE, so running down the list does not open every row it passes. ArrowDown in
+ * [search] goes into the list.
+ */
+export function listKeys(list, search = null) {
+  if (!list.hasAttribute('tabindex')) list.tabIndex = 0;
+  let settle = null;
+  const rows = () => [...list.querySelectorAll('[role=option]')];
+  function moveTo(target) {
+    const all = rows();
+    if (!all.length) return;
+    const row = all[Math.max(0, Math.min(all.length - 1, target(all.findIndex(r => r.classList.contains('on')), all.length)))];
+    for (const r of all) {
+      r.classList.toggle('on', r === row);
+      r.setAttribute('aria-selected', String(r === row));
+    }
+    row.scrollIntoView({ block: 'nearest' });
+    clearTimeout(settle);
+    settle = setTimeout(() => row.click(), LIST_SETTLE);
+  }
+  list.addEventListener('keydown', e => {
+    if (e.target.closest('input, textarea, select')) return;
+    const step = LIST_STEPS[e.key];
+    if (step) moveTo(at => (at < 0 ? 0 : at + step));
+    else if (e.key === 'Home') moveTo(() => 0);
+    else if (e.key === 'End') moveTo((at, n) => n - 1);
+    else return;
+    e.preventDefault();
+  });
+  if (search) {
+    search.addEventListener('keydown', e => {
+      if (e.key !== 'ArrowDown') return;
+      e.preventDefault();
+      list.focus({ preventScroll: true });
+      moveTo(at => (at < 0 ? 0 : at + 1));
+    });
+  }
+}
+
 // "C:\...\data\cache\toml" keeps its end, which is the part that tells folders apart.
 const SHORT_PATH_PARTS = 4;
 export const shortPath = p => {

@@ -2,7 +2,7 @@
 // asks for (Prompt.form in Swing), and the place picker - one browser for
 // everything that can be put on a tile (PlacePicker).
 
-import { h, ico, clear } from './dom.js';
+import { h, ico, clear, refill, listKeys } from './dom.js';
 import { call } from './state.js';
 import * as Dialog from './dialog.js';
 import { createTurntable } from './modelgl.js';
@@ -103,6 +103,7 @@ export function placePicker({ title = 'Place on the tile', confirm = 'Place', ki
 
     const search = h('input', { type: 'text', spellcheck: 'false', 'aria-label': 'Search' });
     const rows = h('div.picker-list.wplace-list', { role: 'listbox' });
+    listKeys(rows, search);
     const note = h('div.picker-note');
     const tabs = h('div.seg.wplace-tabs', { role: 'tablist', hidden: kinds.length < 2 });
     const picture = h('div.bw-picture.wplace-picture');
@@ -169,9 +170,7 @@ export function placePicker({ title = 'Place on the tile', confirm = 'Place', ki
           onclick: () => choose(id), ondblclick: () => { choose(id); finish(); } },
         h('span.picker-name', name || h('span.faint', '(unnamed)')), h('span.picker-id', `#${id}`)));
       }
-      clear(rows).append(frag);
-      const on = rows.querySelector('.on');
-      if (on) on.scrollIntoView({ block: 'nearest' });
+      refill(rows, frag);
       if (chosen != null) preview();
     }
 

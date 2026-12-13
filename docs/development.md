@@ -174,7 +174,6 @@ before that commit.
 
 ## Not done yet
 
-- **Shop Editor.** A card on the home screen and nothing behind it.
 - **Animated ground textures in the World Editor.** `texture.toml` carries
   `animation_direction` and `animation_speed`, and `GroundTextures` can scroll
   them, but the World Editor never advances its clock, so lava and water stand

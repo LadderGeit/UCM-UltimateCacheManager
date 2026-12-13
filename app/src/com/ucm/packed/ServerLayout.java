@@ -193,6 +193,23 @@ public final class ServerLayout {
                             "Item Manager counts pet items as untradeable, as the server does",
                             "Not found: pet items are not counted as untradeable"),
                     new Key(
+                            "shops",
+                            "data",
+                            "Shops",
+                            Kind.FOLDER,
+                            "data/shops",
+                            "Shop Manager edits the shops here, one JSON file each",
+                            "Not found: the Shop Manager asks for a folder of shop files"),
+                    new Key(
+                            "shopLinks",
+                            "data",
+                            "Shop links",
+                            Kind.FILE,
+                            "data/shop-links.json",
+                            "Shop Manager links NPCs and objects to shops here, for a server that"
+                                    + " reads them from it",
+                            "Not found: the Shop Manager edits shops without linking them"),
+                    new Key(
                             "scripts",
                             "data",
                             "Scripts",
@@ -432,6 +449,21 @@ public final class ServerLayout {
     /** pets.json; null without a server. */
     public Path pets() {
         return path("pets");
+    }
+
+    /** The shops folder, or null when it is not there. */
+    public Path shops() {
+        return present("shops") ? path("shops") : null;
+    }
+
+    /** The shop links file, or null when the server has none (it does not link shops by file). */
+    public Path shopLinks() {
+        return present("shopLinks") ? path("shopLinks") : null;
+    }
+
+    /** The server's Kotlin sources, or null when they are not there (a server run from a jar). */
+    public Path scripts() {
+        return present("scripts") ? path("scripts") : null;
     }
 
     /**

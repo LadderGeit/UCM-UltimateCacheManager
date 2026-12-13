@@ -457,7 +457,7 @@ export function mount(root) {
     }
     const scroll = inspect.scrollTop;
     const cards = doc.look
-      ? [definition(), menuCard(), recolours(), onModel(), stats(), bonuses(), attacks(), behaviour(), animations(), traits(), drops(), spawns(), otherParams()]
+      ? [definition(), menuCard(), recolours(), onModel(), stats(), bonuses(), attacks(), behaviour(), animations(), traits(), drops(), shops(), spawns(), otherParams()]
       : [definition()];
     clear(inspect).append(...cards.filter(Boolean));
     inspect.scrollTop = scroll;
@@ -976,6 +976,22 @@ export function mount(root) {
       for (const p of s.at) body.push(h('div.nspawn.mono', `${p.x}, ${p.z}${p.level ? `, level ${p.level}` : ''}`));
     }
     return card('pin', 'Spawns', s.count ? fmt(s.count) : 'none', ...body);
+  }
+
+  // The shops the server's links file opens from this npc; only for a server that has one.
+  function shops() {
+    if (!doc.shops) return null;
+    const body = doc.shops.length
+      ? doc.shops.map(s => h('button.btn.ghost.small.ndrop', { title: `Open ${s} in the Shop Manager`, onclick: () => openShop(s) },
+        ico('shop-editor'), s.replace(/_/g, ' '), ico('arrow')))
+      : [h('p.iempty', doc.symbol
+        ? 'No shop link names this npc. Link it from the Shop Manager.'
+        : 'The links file names an npc by its symbol: give it one under Definition first.')];
+    return card('shop-editor', 'Shops', doc.shops.length ? fmt(doc.shops.length) : 'none', ...body);
+  }
+
+  async function openShop(shop) {
+    if (!(await Views.show('shop-editor', { shop }))) status('The Shop Manager could not open', 'bad');
   }
 
   async function openTable(table) {

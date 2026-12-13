@@ -57,6 +57,14 @@ export const COMBAT_LEVEL = { MIN: 3, MAX: 126 };
 /** Slots in the inventory. */
 export const INVENTORY_SLOTS = 28;
 
+/**
+ * A stack's number as the client writes it on an item: as it is below 100,000, then in
+ * thousands (100K) below 10,000,000, then in millions (10M).
+ */
+export const STACK = { THOUSANDS: 100000, MILLIONS: 10000000, K: 1000, M: 1000000 };
+export const stackText = v => v < STACK.THOUSANDS ? String(v)
+  : v < STACK.MILLIONS ? `${Math.floor(v / STACK.K)}K` : `${Math.floor(v / STACK.M)}M`;
+
 /** The client's cycle: an animation frame's length counts these. */
 export const CYCLE_MS = 20;
 

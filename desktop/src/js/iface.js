@@ -9,7 +9,7 @@
 // name. The artboard is drawn here (ifacecanvas.js), so dragging is immediate
 // and only the result is written, as one edit.
 
-import { h, ico, clear, shortPath } from './dom.js';
+import { h, ico, clear, shortPath, refill, listKeys } from './dom.js';
 import { collapsible, resizable } from './panel.js';
 import { call, status } from './state.js';
 import * as Dialog from './dialog.js';
@@ -128,6 +128,7 @@ export function mount(root) {
   });
 
   search.addEventListener('input', () => { filter = search.value; renderList(); });
+  listKeys(list, search);
 
   // --- loading -------------------------------------------------------------------
 
@@ -227,9 +228,7 @@ export function mount(root) {
           { label: `New interface from a copy of ${bare(n)}…`, action: () => createWidget('DUPLICATE', n) }]); } },
       bare(n)));
     }
-    clear(list).append(frag);
-    const cur = list.querySelector('.ditem.on');
-    if (cur) cur.scrollIntoView({ block: 'nearest' });
+    refill(list, frag);
   }
 
   // --- rendering -----------------------------------------------------------------

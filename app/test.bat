@@ -138,6 +138,16 @@ java -Djava.awt.headless=true -cp "out;..\lib\*" com.ucm.test.ServerSpawnsTests
 if errorlevel 1 set FAILED=1
 
 echo.
+echo === A server's shop files and shop links ===
+java -Djava.awt.headless=true -cp "out;..\lib\*" com.ucm.test.ShopFileTests
+if errorlevel 1 set FAILED=1
+
+echo.
+echo === The Shop Manager, spoken to over the pipe ===
+java -Djava.awt.headless=true -cp "out;..\lib\*" com.ucm.test.ShopsEngineTests
+if errorlevel 1 set FAILED=1
+
+echo.
 echo === Where a packed cache's server keeps its files ===
 java -Djava.awt.headless=true -cp "out;..\lib\*" com.ucm.test.ServerLayoutTests
 if errorlevel 1 set FAILED=1

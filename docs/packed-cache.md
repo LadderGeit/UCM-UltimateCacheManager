@@ -13,7 +13,7 @@ the way UCM's supported server layout has them (`packed/ServerLayout`): the serv
 folder three up from `.data/cache/client`, the `game` and `vanilla` caches beside
 it, `.data/symbols`, `customs/{maps,items,npcs,objects,models,interfaces}`, and
 `data/drops`, `data/npcs`, `data/combat`, `data/items/untradeables.json`,
-`data/pets/pets.json` and `src/main/kotlin`. Settings > Cache lists each one
+`data/pets/pets.json`, `data/shops`, `data/shop-links.json` and `src/main/kotlin`. Settings > Cache lists each one
 under Server, Custom content and Server data, with what uses it or what stops
 without it, and any of them can be set somewhere else for a server laid out
 differently (`layout.<key>` in Settings; Reset goes back to finding it). A
@@ -64,6 +64,10 @@ containers of indexes 0, 1, 2 and 13. The decoding is RuneLite's cache library
   Checked (`CustomInterfacesTests`) against a server's own cache: all 982
   interfaces decode, the 488 the server could pack encode back to its exact bytes,
   and every customs file opens unchanged and encodes as the server's does.
+- **Shops.** The Shop Manager edits `data/shops` (one JSON file per shop) and,
+  when the server has one, `data/shop-links.json` (which npcs and objects open
+  them). Without a links file it is a plain shop editor; see
+  [the Shop Manager](editors.md#shop-manager).
 - **Drop tables.** A server whose tables are the OSRS Wiki's (`<server>/data/drops`:
   one JSON file per monster, shared table or reward casket, with `always`, a
   `main` table of `rolls` with an optional `preroll`, and `tertiary`, rates

@@ -11,7 +11,7 @@
 // written. Words are drawn in the cache's own fonts, as the Interface Editor
 // draws them.
 
-import { h, ico, clear, shortPath } from './dom.js';
+import { h, ico, clear, shortPath, refill, listKeys } from './dom.js';
 import { collapsible, resizable } from './panel.js';
 
 const ID = 'login-editor';
@@ -342,6 +342,7 @@ export function mount(root) {
   const propsBody = h('div.fprops');
   const propsCard = h('section.fcard.fpropscard', h('header.fcard-head', ico('menu'), h('h3', 'Properties')), propsBody);
   const listBody = h('div.lpieces', { role: 'listbox', 'aria-label': 'Pieces' });
+  listKeys(listBody);
   const listCount = h('span.count');
   const listCard = h('section.fcard.llist', h('header.fcard-head', ico('layers'), h('h3', 'Pieces'), listCount), listBody);
   const inspect = h('aside.finspect', selCard, propsCard, listCard);
@@ -613,9 +614,7 @@ export function mount(root) {
         role: 'option', 'aria-selected': String(p.key === selected), onclick: () => select(p.key),
       }, tick, h('div.lrow-text', h('div.lrow-name', p.label), h('div.lrow-sub', { class: p.overridden || p.pending ? 'laccent' : null }, sub))));
     }
-    clear(listBody).append(frag);
-    const cur = listBody.querySelector('.lrow.on');
-    if (cur) cur.scrollIntoView({ block: 'nearest' });
+    refill(listBody, frag);
   }
 
   function toggleShown(p, on) {
