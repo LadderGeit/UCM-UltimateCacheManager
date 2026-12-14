@@ -157,6 +157,35 @@ public final class Container {
         return count;
     }
 
+    /**
+     * The id of each file an unpacked archive holds, in the order {@link #files} gives them, from
+     * its {@code .meta} sidecar. They need not run 0, 1, 2: the objects archive of revision 241 has
+     * 63,353 files and ids up to 65,084.
+     */
+    public static int[] fileIds(java.nio.file.Path archive) throws IOException {
+        java.nio.file.Path meta =
+                archive.resolveSibling(archive.getFileName().toString().replace(".bin", ".meta"));
+        if (!java.nio.file.Files.isRegularFile(meta)) {
+            throw new IOException("no meta beside " + archive.getFileName());
+        }
+        java.util.List<Integer> ids = new java.util.ArrayList<>();
+        boolean inFile = false;
+        for (String line :
+                java.nio.file.Files.readAllLines(meta, java.nio.charset.StandardCharsets.UTF_8)) {
+            String t = line.trim();
+            if (t.startsWith("[")) {
+                inFile = t.equals("[[files]]");
+            } else if (inFile && t.matches("id\\s*=\\s*\\d+")) {
+                ids.add(Integer.parseInt(t.substring(t.indexOf('=') + 1).trim()));
+                inFile = false;
+            }
+        }
+        if (ids.isEmpty()) {
+            throw new IOException(archive.getFileName() + " lists no files");
+        }
+        return ids.stream().mapToInt(Integer::intValue).toArray();
+    }
+
     /** The cache's own name hash: {@code h * 31 + c} over the whole string, as Java's is. */
     public static int hash(String name) {
         return name.hashCode();

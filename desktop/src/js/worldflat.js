@@ -40,7 +40,7 @@ const NPC = '#ffd933';
 const ITEM = '#ff3b3b';
 
 /**
- * events: select(x, y, add, e) and pin(x, y, e) with tile coordinates, or -1 off
+ * events: select(x, y, add, e) and pin(x, y, e, sx, sy) with tile coordinates, or -1 off
  * the region; hover(x, y) as the pointer crosses tiles. A tool that drags
  * answers press(x, y, sx, sy, e) with true to hold the pointer, and then hears
  * hold(x, y, sx, sy) as it moves and release(x, y, moved) when it lets go.
@@ -404,7 +404,7 @@ export function createFlat(host, events) {
     if (!d.moved && d.button === 2) {
       const [x, y] = local(e);
       const t = [tileX(x), tileY(y)];
-      if (onGrid(...t)) events.pin(t[0], t[1], e);
+      if (onGrid(...t)) events.pin(t[0], t[1], e, x, y);
     }
   });
 

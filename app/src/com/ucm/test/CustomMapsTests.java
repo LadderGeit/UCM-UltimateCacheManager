@@ -48,7 +48,8 @@ public final class CustomMapsTests {
         objectsTheAdditionsAddAreLeftToThem();
         objectsTheRemovalsTakeAreKeptForThem();
         aNewObjectWhereARemovalPointsIsRefused();
-        deletingAnAddedObjectIsRefused();
+        movingAnAddedObjectTakesItsLineAlong();
+        deletingAnAddedObjectTakesItsLineOut();
         aGzippedFileStaysGzipped();
         aHalfInTwoFilesIsRefused();
         terrainUcmCannotReadIsNotSaved();
@@ -273,14 +274,43 @@ public final class CustomMapsTests {
         check("and nothing is written", names(f).equals(List.of("object-removals.txt")));
     }
 
-    private static void deletingAnAddedObjectIsRefused() throws Exception {
+    private static void movingAnAddedObjectTakesItsLineAlong() throws Exception {
         Path f = folder();
-        Files.writeString(f.resolve("object-additions.txt"), "5555 3210 3211 0 10 0\n");
-        RegionToml game = copy(VANILLA.get(A)); // the added pillar deleted: it is not in the region
-        refused(
-                "deleting an object the additions add is refused, naming the line",
-                () -> save(f, A, game),
-                "object-additions.txt line 1");
+        Files.writeString(
+                f.resolve("object-additions.txt"),
+                "# the portal\r\n"
+                    + "5555 3210 3211 0 10 0  # by the bank\r\n"
+                    + "6666 3230 3230 0 10 0\r\n");
+        RegionToml game = copy(VANILLA.get(A));
+        game.tile(30, 30, 0).objects.add(new RegionToml.Loc(6666, 10 << 2));
+        game.tile(20, 21, 0).objects.add(new RegionToml.Loc(5555, 10 << 2 | 1)); // moved, turned
+        CustomMaps.Result r = save(f, A, game);
+        same(
+                "moving an added object writes only its line",
+                List.of("object-additions.txt"),
+                r.written);
+        same(
+                "which follows it, the comments and line ends kept",
+                "# the portal\r\n5555 3220 3221 0 10 1  # by the bank\r\n6666 3230 3230 0 10 0\r\n",
+                read(f.resolve("object-additions.txt")));
+        check("saving the same again writes nothing", save(f, A, game).written.isEmpty());
+    }
+
+    private static void deletingAnAddedObjectTakesItsLineOut() throws Exception {
+        Path f = folder();
+        Files.writeString(
+                f.resolve("object-additions.txt"),
+                "# a pillar\n5555 3210 3211 0 10 0\n# two posts\n6666 3212 3212 0 10 0\n"
+                        + "6666 3213 3213 0 10 0\n");
+        RegionToml game = copy(VANILLA.get(A)); // the pillar and one post deleted
+        game.tile(13, 13, 0).objects.add(new RegionToml.Loc(6666, 10 << 2));
+        CustomMaps.Result r = save(f, A, game);
+        same(
+                "a deleted added object loses its line, and a comment left over nothing goes too",
+                "# two posts\n6666 3213 3213 0 10 0\n",
+                read(f.resolve("object-additions.txt")));
+        same("the result counts the addition still there", 1, r.added);
+        check("saving the same again writes nothing", save(f, A, game).written.isEmpty());
     }
 
     private static void aGzippedFileStaysGzipped() throws Exception {

@@ -84,7 +84,7 @@ const ENGINE_METHODS = new Set([
   'login.replaceSprite', 'login.replaceBackground',
   'browser.state', 'browser.list', 'browser.detail', 'browser.preview', 'browser.anim', 'browser.palette', 'browser.itemTables',
   'models.state', 'models.open', 'models.preview', 'models.anim', 'models.objectInfo', 'models.objectPlan', 'models.makeObject',
-  'world.state', 'world.regions', 'world.open', 'world.document', 'world.tiles', 'world.iconSprites', 'world.picture',
+  'world.state', 'world.regions', 'world.open', 'world.document', 'world.tiles', 'world.iconSprites', 'world.iconChoices', 'world.picture',
   'world.surface', 'world.mesh', 'world.textures', 'world.pick', 'world.inspect',
   'world.edit', 'world.undo', 'world.redo', 'world.copy', 'world.rampPlan', 'world.spawnFields', 'world.iconOwner',
   'world.link', 'world.unlink', 'world.options', 'world.setOptions', 'world.save', 'world.verify', 'world.discard',

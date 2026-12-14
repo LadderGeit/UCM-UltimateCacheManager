@@ -103,6 +103,11 @@ public final class AreaSprites {
         return img;
     }
 
+    /** Every area that draws an icon. */
+    public Set<Integer> areas() {
+        return spriteOf.keySet();
+    }
+
     /** The png for a sprite, wherever the layers actually have one. */
     private BufferedImage readPng(int spriteId) {
         return Sprites.png(spriteDirs, spriteId, 0);

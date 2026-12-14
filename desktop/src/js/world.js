@@ -26,7 +26,7 @@ const MORE_MENU_WIDTH = 240;
 import * as Views from './views.js';
 import { createFlat } from './worldflat.js';
 import { createScene, SLOT_SPAN, RING_PLANE, RING_REGION_X, RING_REGION_Y } from './worldgl.js';
-import { form, report, placePicker, firstOf } from './worlddialogs.js';
+import { form, report, placePicker, firstOf, iconPicker } from './worlddialogs.js';
 import { REGION_SHIFT, REGION_TILES, PLANES, LOC, TILE_FLAG } from './game.js';
 import { library } from './worldlibrary.js';
 import * as Floor from './worldfloor.js';
@@ -150,7 +150,7 @@ export function mount(root) {
 
   const flat = createFlat(flatHost, {
     select: (x, y, add, e) => clickTile(x, y, add, e),
-    pin: (x, y, e) => pinTile(x, y, e),
+    pin: (x, y, e, sx, sy) => pinTile(x, y, e, sx, sy),
     hover: (x, y, sx, sy) => {
       hoverCard(x, y, sx, sy);
       const f = (doc && doc.focus) || [0, 0];
@@ -941,11 +941,27 @@ export function mount(root) {
     selectTile(x, y, add);
   }
 
-  /** A right-click on the grid pins the tile; on a spawn it opens the npc's commands too. */
-  async function pinTile(x, y, e) {
-    setSelection([tilePick(x, y)]);
+  /**
+   * A right-click on the grid pins the tile and opens the commands of what is
+   * under the pointer: a minimap icon's by its picture, a spawn's, or else the
+   * tile's own, which adds an icon there.
+   */
+  async function pinTile(x, y, e, sx, sy) {
+    const icon = sx != null && flat.iconAt(sx, sy);
+    if (icon) {
+      const p = { kind: 'object', x: icon.x, y: icon.y, plane, ref: icon.ref, id: icon.id, area: (doc && doc.focus) || [0, 0] };
+      setSelection([p]);
+      Menu.show(e.clientX, e.clientY, [...iconMenu(p, icon.adrift || icon.to != null), '-',
+        { label: 'Remove', danger: true, action: () => removeThings([p]) }, ...viewIn('OBJECTS', icon.id)]);
+      return;
+    }
+    const tile = tilePick(x, y);
+    setSelection([tile]);
     const npc = tiles && tiles.npcs.find(n => n.x === x && n.y === y);
-    if (!npc) return;
+    if (!npc) {
+      Menu.show(e.clientX, e.clientY, [{ label: 'Add minimap icon here…', action: () => addIcon(tile) }]);
+      return;
+    }
     await inspect();
     const thing = inspected && inspected.sections.flatMap(s => s.items).find(it => it.t === 'thing' && it.kind === 'npc');
     if (!thing) return;
@@ -1041,6 +1057,8 @@ export function mount(root) {
       { label: 'Set height…', action: setHeight },
       { label: 'Ramp…', action: ramp },
       '-',
+      { label: 'Add minimap icon…', action: () => addIcon() },
+      '-',
       { label: 'Copy', action: copy },
       { label: 'Cut', action: cut },
       ...pasteItem(),
@@ -1059,12 +1077,7 @@ export function mount(root) {
         { label: 'Rotate 90°', action: () => edit({ op: 'rotate', refs: [p.ref] }) },
         { label: 'Edit options…', action: () => objectOptions(p) },
       ];
-      if (it.linked != null) {
-        items.push('-',
-          { label: 'Belongs to an object…', action: () => linkIcon(p, 'object') },
-          { label: 'Belongs to an NPC…', action: () => linkIcon(p, 'npc') });
-        if (it.linked) items.push({ label: 'Forget what it belongs to', action: () => unlinkIcon(p) });
-      }
+      if (it.linked != null) items.push('-', ...iconMenu(p, it.linked));
       items.push('-', { label: 'Remove', danger: true, action: () => removeThings([p]) }, ...viewIn('OBJECTS', it.id));
     } else if (it.kind === 'item') {
       items = [{ label: 'Select', action: () => setSelection([p]) }, '-', { label: 'Remove', danger: true, action: () => removeThings([p]) },
@@ -1480,6 +1493,32 @@ export function mount(root) {
   }
 
   // --- minimap icons ------------------------------------------------------------------
+
+  /** A minimap icon's own commands, on the Flags and Map grids and on the tile card. */
+  function iconMenu(p, linked) {
+    const items = [
+      { label: 'Duplicate icon', action: () => edit({ op: 'duplicateIcon', ref: p.ref }) },
+      '-',
+      { label: 'Belongs to an object…', action: () => linkIcon(p, 'object') },
+      { label: 'Belongs to an NPC…', action: () => linkIcon(p, 'npc') },
+    ];
+    if (linked) items.push({ label: 'Forget what it belongs to', action: () => unlinkIcon(p) });
+    return items;
+  }
+
+  /** A minimap icon chosen by its picture, onto a tile: the one given, or the one selected. */
+  async function addIcon(at = primary()) {
+    if (!doc) return;
+    if (!at) { status('Select a tile first - the icon goes on it', 'bad'); return; }
+    await queue;
+    let choices;
+    try { choices = (await call('world.iconChoices')).choices; } catch (err) { status(err.message, 'bad'); return; }
+    await icons(choices.map(c => c.area));
+    const choice = await iconPicker(choices, iconUris);
+    if (!choice) return;
+    const [fx, fy] = frameOf(at);
+    edit({ op: 'addIcon', id: choice.object, x: fx, y: fy, frame: true });
+  }
 
   /**
    * Which thing an icon belongs to, from the browser rather than a number -

@@ -1872,6 +1872,37 @@ public final class WorldEngineTests {
                 num(objectAt(tilesOf(from, to, 0), 30, 30, 3), "type") == 10);
         edit(from, to, Map.of("op", "moveIcon", "ref", "o:5:5:0:1", "x", 4, "y", 3));
         check("an icon moves onto a free tile", objectAt(tilesOf(from, to, 0), 4, 3, 3) != null);
+
+        // An icon added by its picture, and one duplicated.
+        String added = selected(edit(from, to, Map.of("op", "addIcon", "id", 3, "x", 31, "y", 31)));
+        check(
+                "an added icon stands as a ground decoration, selected",
+                "o:31:31:0:0".equals(added)
+                        && num(objectAt(tilesOf(from, to, 0), 31, 31, 3), "type") == 22);
+        check(
+                "a second on the same tile is refused, as a tile holds one ground decoration",
+                editError(from, to, Map.of("op", "addIcon", "id", 3, "x", 31, "y", 31))
+                        .contains("one ground decoration"));
+        check(
+                "an object with no icon is not added as one",
+                editError(from, to, Map.of("op", "addIcon", "id", 2, "x", 32, "y", 32))
+                        .contains("puts no icon"));
+        int iconsBefore = Json.list(tilesOf(from, to, 0), "icons").size();
+        String iconCopy = selected(edit(from, to, Map.of("op", "duplicateIcon", "ref", added)));
+        check(
+                "Duplicate icon puts a copy on the nearest tile free of ground decorations,"
+                    + " selected",
+                Json.list(tilesOf(from, to, 0), "icons").size() == iconsBefore + 1
+                        && iconCopy != null
+                        && iconCopy.startsWith("o:30:30:0:"));
+        check(
+                "a tile that is not an icon is not duplicated as one",
+                editError(from, to, Map.of("op", "duplicateIcon", "ref", "t:31:31:0"))
+                        .contains("minimap icon"));
+        for (int undo = 0; undo < 2; undo++)
+            doc =
+                    (Map<String, Object>)
+                            result(ask(from, to, "world.undo", Map.of())).get("document");
         edit(from, to, Map.of("op", "remove", "refs", List.of(blocker)));
 
         // Removing, duplicating, a spawn's own settings.

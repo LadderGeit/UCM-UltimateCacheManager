@@ -190,8 +190,12 @@ containers of indexes 0, 1, 2 and 13. The decoding is RuneLite's cache library
   `<id> <x_y>.pack`, or one `.dat` when only one half changed. The server's
   `object-additions.txt` and `object-removals.txt` are left as they are, so what
   they add is left out of the save and what they remove is kept in, for the
-  server to take out again. Deleting an object the additions add, or placing one
-  where a removal points, is refused with the line to change. After writing, the
+  server to take out again. The one change made to them: an object the additions
+  add that was moved or turned takes its line along (the nearest new object of
+  its id becomes the line's), and one that was deleted takes its line out, with
+  the comment above it when that comment was only about it. The rest of the file
+  keeps its bytes. Placing an object where a removal points is refused with the
+  line to change. After writing, the
   folder is read again as the server reads it, and if the region would not come
   out as edited, the files are put back and the save refused. A packed cache
   chosen on its own, with no server around it, stays read-only: the header and

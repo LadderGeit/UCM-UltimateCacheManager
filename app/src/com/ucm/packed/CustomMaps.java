@@ -12,6 +12,7 @@ import java.io.DataOutputStream;
 import java.io.IOException;
 import java.nio.BufferUnderflowException;
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -43,12 +44,14 @@ import java.util.zip.GZIPOutputStream;
  *
  * <p>So what is saved is not simply the region as edited. The objects the additions add are left
  * out, because the server adds them; the objects the removals take out are kept in, because the
- * server takes them out again and stops if there is nothing to take. Both text files stay as they
- * are: they are the server's, hand-written and commented. Only a half that differs from what the
- * game has now is written, into the file that already holds it, so a region in a pack of several
- * stays in that pack and the pack's other regions keep their bytes. After writing, the folder is
- * read again as the server reads it and the region worked out as the server works it out; if that
- * is not the region as edited, every file is put back as it was and the save is refused.
+ * server takes them out again and stops if there is nothing to take. Both text files are the
+ * server's, hand-written and commented, and stay as they are, but for one thing: an object the
+ * additions add that the edit moved, turned or took away takes its line along or out with it, the
+ * rest of the file kept to the byte. Only a half that differs from what the game has now is
+ * written, into the file that already holds it, so a region in a pack of several stays in that pack
+ * and the pack's other regions keep their bytes. After writing, the folder is read again as the
+ * server reads it and the region worked out as the server works it out; if that is not the region
+ * as edited, every file is put back as it was and the save is refused.
  *
  * <p>UCM's map codec gives back the cache's exact bytes for every region of the revision 241 cache
  * but one (measured 2026-11-28, 2,952 of 2,953): 64_73's terrain has 9,564 bytes after its tiles
@@ -190,26 +193,12 @@ public final class CustomMaps {
         List<Loc> toSave = new ArrayList<>(wanted);
         List<Addition> additions = before.additionsFor(regionId);
         List<Removal> removals = before.removalsFor(regionId);
-        for (Addition a : additions) {
-            if (!toSave.remove(a.loc())) {
-                throw new Refused(
-                        ADDITIONS
-                                + " line "
-                                + a.line
-                                + " adds object "
-                                + a.id
-                                + " at "
-                                + a.x
-                                + ", "
-                                + a.z
-                                + " (level "
-                                + a.level
-                                + "), which is no longer in this region. The server would put it"
-                                + " back: remove that line from customs/maps/"
-                                + ADDITIONS
-                                + ", then save.");
-            }
-        }
+        byte[] baseObjectsBytes = customObjects != null ? customObjects.data : vanilla[1];
+        List<Loc> baseObjects =
+                baseObjectsBytes == null ? List.of() : decodeObjects(baseObjectsBytes);
+        List<Addition> gone = new ArrayList<>();
+        for (Addition a : additions) if (!toSave.remove(a.loc())) gone.add(a);
+        Map<Integer, String> lineEdits = followAdditions(gone, toSave, baseObjects, regionId);
         for (Removal r : removals) {
             for (Loc l : toSave) {
                 if (r.matches(regionId, l)) {
@@ -232,9 +221,6 @@ public final class CustomMaps {
                 }
             }
         }
-        byte[] baseObjectsBytes = customObjects != null ? customObjects.data : vanilla[1];
-        List<Loc> baseObjects =
-                baseObjectsBytes == null ? List.of() : decodeObjects(baseObjectsBytes);
         int restored = 0;
         for (Loc l : baseObjects) {
             for (Removal r : removals) {
@@ -248,20 +234,28 @@ public final class CustomMaps {
         byte[] newObjects = encodeObjects(toSave);
         boolean writeObjects = baseObjectsBytes == null || !sameLocs(toSave, baseObjects);
 
-        if (!writeTerrain && !writeObjects)
-            return new Result(List.of(), false, false, additions.size(), restored);
+        int kept =
+                additions.size() - (int) lineEdits.values().stream().filter(l -> l == null).count();
+        if (!writeTerrain && !writeObjects && lineEdits.isEmpty())
+            return new Result(List.of(), false, false, kept, restored);
 
         // Where: the file that holds each half already, else a new one.
         byte[] newTerrain =
                 Arrays.copyOf(newTiles, newTiles.length + 1); // revision 241's trailing 0
         Map<Path, byte[]> writes = new LinkedHashMap<>();
+        if (!lineEdits.isEmpty()) {
+            Path file = folder.resolve(ADDITIONS);
+            writes.put(file, editLines(Files.readAllBytes(file), lineEdits));
+        }
         Half pack =
                 customTerrain != null && customTerrain.record != null
                         ? customTerrain
                         : customObjects != null && customObjects.record != null
                                 ? customObjects
                                 : null;
-        if (pack != null) {
+        if (!writeTerrain && !writeObjects) {
+            // Only object-additions.txt changes.
+        } else if (pack != null) {
             Record r = pack.record;
             byte[] t = writeTerrain ? newTerrain : r.terrain,
                     o = writeObjects ? newObjects : r.objects;
@@ -335,7 +329,7 @@ public final class CustomMaps {
         List<String> names = new ArrayList<>();
         for (Path p : writes.keySet())
             names.add(folder.relativize(p).toString().replace('\\', '/'));
-        return new Result(names, writeTerrain, writeObjects, additions.size(), restored);
+        return new Result(names, writeTerrain, writeObjects, kept, restored);
     }
 
     private static byte[][] vanilla(Path vanillaDir, int regionId) throws IOException {
@@ -676,6 +670,133 @@ public final class CustomMaps {
     private static void readAdditions(Path file, List<Addition> into) throws IOException {
         for (int[] v : numbers(file, ADDITION_NUMBERS, ADDITION_NUMBERS))
             into.add(new Addition(lineOf(v), strip(v)));
+    }
+
+    /**
+     * What becomes of the additions the edit no longer has where their lines put them. An object
+     * the edit moved or turned takes its line along: the nearest object of its id that is new to
+     * the region becomes the line's object, and is left out of the saved objects as the other
+     * additions are. One the edit took away loses its line. Both used to be refused, and the line
+     * had to be changed by hand before the region would save (reported 2026-12-14, the home
+     * teleport portal).
+     *
+     * @return by line number, the line's new numbers, or null to take the line out
+     */
+    private static Map<Integer, String> followAdditions(
+            List<Addition> gone, List<Loc> toSave, List<Loc> baseObjects, int regionId) {
+        Map<Integer, String> edits = new LinkedHashMap<>();
+        if (gone.isEmpty()) return edits;
+        List<Loc> fresh = new ArrayList<>(toSave);
+        for (Loc l : baseObjects) fresh.remove(l);
+        for (Addition a : gone) {
+            Loc best = null;
+            int bestDistance = Integer.MAX_VALUE;
+            for (Loc l : fresh) {
+                int d = distance(a.loc().coord(), l.coord());
+                if (l.id() == a.id && d < bestDistance) {
+                    best = l;
+                    bestDistance = d;
+                }
+            }
+            if (best == null) {
+                edits.put(a.line, null);
+                continue;
+            }
+            fresh.remove(best);
+            toSave.remove(best);
+            edits.put(a.line, additionLine(regionId, best));
+        }
+        return edits;
+    }
+
+    /** Tiles apart, with any other plane farther than anywhere on this one. */
+    private static int distance(int from, int to) {
+        return Math.max(
+                        Math.abs(MapFormat.tileX(from) - MapFormat.tileX(to)),
+                        Math.abs(MapFormat.tileY(from) - MapFormat.tileY(to)))
+                + MapFormat.TILES_PER_REGION
+                        * Math.abs(MapFormat.tilePlane(from) - MapFormat.tilePlane(to));
+    }
+
+    /**
+     * An addition line's numbers for [l] in region [regionId]: id, x, z, level, shape, rotation.
+     */
+    private static String additionLine(int regionId, Loc l) {
+        int x = MapFormat.regionBase(MapFormat.regionX(regionId)) + MapFormat.tileX(l.coord());
+        int z = MapFormat.regionBase(MapFormat.regionY(regionId)) + MapFormat.tileY(l.coord());
+        return l.id()
+                + " "
+                + x
+                + " "
+                + z
+                + " "
+                + MapFormat.tilePlane(l.coord())
+                + " "
+                + MapFormat.type(l.attributes())
+                + " "
+                + MapFormat.rotation(l.attributes());
+    }
+
+    private static final Pattern ADDITION_NUMBERS_TEXT =
+            Pattern.compile("-?\\d+(?:[ \\t]+-?\\d+){" + (ADDITION_NUMBERS - 1) + "}");
+
+    private enum LineKind {
+        BLANK,
+        COMMENT,
+        DATA
+    }
+
+    private static LineKind kindOf(String line) {
+        int hash = line.indexOf('#');
+        if (!(hash >= 0 ? line.substring(0, hash) : line).isBlank()) return LineKind.DATA;
+        return hash >= 0 ? LineKind.COMMENT : LineKind.BLANK;
+    }
+
+    /**
+     * [file] with [edits] made: a line's numbers replaced, keeping what is around them, or the line
+     * taken out. A comment standing over lines that are all taken out goes with them, as it no
+     * longer describes anything; one over a group that keeps a line stays. Every other byte, line
+     * ends included, is kept. Lines are counted as {@link Files#readAllLines} counts them, which is
+     * how the line numbers were read.
+     */
+    static byte[] editLines(byte[] file, Map<Integer, String> edits) {
+        String text = new String(file, StandardCharsets.ISO_8859_1);
+        List<String> lines = new ArrayList<>(); // each with its line end
+        int start = 0;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c != '\n' && c != '\r') continue;
+            if (c == '\r' && i + 1 < text.length() && text.charAt(i + 1) == '\n') i++;
+            lines.add(text.substring(start, i + 1));
+            start = i + 1;
+        }
+        if (start < text.length()) lines.add(text.substring(start));
+        boolean[] drop = new boolean[lines.size()];
+        for (Map.Entry<Integer, String> e : edits.entrySet()) {
+            int i = e.getKey() - 1;
+            if (e.getValue() == null) {
+                drop[i] = true;
+                continue;
+            }
+            String line = lines.get(i);
+            Matcher m = ADDITION_NUMBERS_TEXT.matcher(line);
+            if (!m.find())
+                throw new Refused(ADDITIONS + " line " + e.getKey() + " is not an addition line");
+            lines.set(i, line.substring(0, m.start()) + e.getValue() + line.substring(m.end()));
+        }
+        for (int i = 0; i < lines.size(); ) {
+            int comments = i;
+            while (i < lines.size() && kindOf(lines.get(i)) == LineKind.COMMENT) i++;
+            int data = i;
+            while (i < lines.size() && kindOf(lines.get(i)) == LineKind.DATA) i++;
+            boolean allGone = data < i;
+            for (int k = data; k < i; k++) allGone &= drop[k];
+            if (allGone) for (int k = comments; k < data; k++) drop[k] = true;
+            if (comments == i) i++;
+        }
+        StringBuilder out = new StringBuilder(text.length());
+        for (int i = 0; i < lines.size(); i++) if (!drop[i]) out.append(lines.get(i));
+        return out.toString().getBytes(StandardCharsets.ISO_8859_1);
     }
 
     /** Each non-comment line's numbers, with the line number appended as the last element. */

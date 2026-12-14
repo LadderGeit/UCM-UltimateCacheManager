@@ -2,7 +2,7 @@
   "name": "ultimate-cache-manager-desktop",
   "productName": "Ultimate Cache Manager",
   "license": "MIT",
-  "version": "0.8.2",
+  "version": "0.8.3",
   "description": "Visual editors for RuneScape private server cache data.",
   "main": "main.js",
   "private": true,

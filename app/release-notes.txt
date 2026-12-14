@@ -1,7 +1,9 @@
+0.8.3:
+- Added "Add minimap icon" to the World Editor: right-click a tile and pick an icon by its picture
+- Added "Duplicate icon" to the World Editor: right-click a minimap icon to copy it
+- Fixed saving after moving or deleting an object that object-additions.txt adds (such as the home teleport portal): UCM now updates or removes its line instead of refusing the save
+
 0.8.2:
 - Added a "Noted" option to the Shop Manager: ticking it sells the item noted, with the noted item's picture in the table
 - Noted drops in the Drop Table Editor now show the noted item's picture
 - Fixed an issue where the Shop Manager and Drop Table Editor would only let you save after clicking out of a text box
-
-0.8.1:
-- Fixed an issue where NPCs could no longer be selected or moved in the World Editor after saving them on a packed cache's server

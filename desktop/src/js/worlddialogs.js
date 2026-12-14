@@ -249,3 +249,41 @@ export function placePicker({ title = 'Place on the tile', confirm = 'Place', ki
     load();
   });
 }
+
+/**
+ * A minimap icon by its picture. choices: [{ area, object }] from
+ * world.iconChoices; uris: area to the picture's data uri. Icons have no names,
+ * so the filter takes the number the picture is filed under. Resolves the
+ * choice, or null when cancelled.
+ */
+export function iconPicker(choices, uris) {
+  return new Promise(resolve => {
+    let done = false;
+    const finish = v => { if (done) return; done = true; handle.close(); resolve(v); };
+    const pictured = choices.filter(c => uris.get(c.area));
+    const search = h('input', { type: 'text', placeholder: `Filter ${pictured.length} icons by number`, spellcheck: 'false' });
+    const grid = h('div.ip-grid');
+    const shown = () => {
+      const q = search.value.trim();
+      return q ? pictured.filter(c => String(c.area).includes(q)) : pictured;
+    };
+    const paint = () => clear(grid).append(...shown().map(c =>
+      h('button.ip-cell', { title: `Icon #${c.area} - object ${c.object}`, onclick: () => finish(c) },
+        h('img', { src: uris.get(c.area), alt: '', draggable: 'false' }),
+        h('span.ip-id', String(c.area)))));
+    search.addEventListener('input', paint);
+    search.addEventListener('keydown', e => {
+      const first = shown()[0];
+      if (e.key === 'Enter' && first) { e.preventDefault(); finish(first); }
+    });
+    const handle = Dialog.open({
+      title: 'Add a minimap icon', className: 'iconpick',
+      body: h('div.dialog-body', search, pictured.length ? grid
+        : h('p.picker-note', 'This cache has no minimap icons to add: no object carries one with a picture.')),
+      foot: [h('button.btn.ghost', { onclick: () => finish(null) }, 'Cancel')],
+      onDismiss: () => { finish(null); return false; },
+    });
+    paint();
+    search.focus();
+  });
+}

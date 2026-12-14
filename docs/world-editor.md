@@ -84,6 +84,14 @@ One region at a time, in three views that share a selection:
 - **The minimap** draws the game's real icons, turns with the camera and has a
   compass under it. Icons can be linked to an object or npc by name and dragged
   in the Flags view.
+- **Adding minimap icons.** Right-click an empty tile in the Flags or Map view
+  (or a tile in 3D) for **Add minimap icon**, and pick the icon by its picture.
+  An icon is an object: each one is placed as the cache's own marker for it (an
+  unnamed object, like 2752 for the prayer symbol), as a ground decoration, so a
+  tile that has one already is refused. Icons have no names in the cache to list
+  them by, only the number their picture is filed under. Right-click an icon on
+  the grid, or on the tile card, for **Duplicate icon**: a copy on the nearest
+  free tile, selected, to drag where it goes.
 - **Neighbouring regions** can be shown around the open one with the **+**
   markers at its edges, and edited like it: things drag over a seam into the
   region next door, and Save writes every region changed. Up to 128 regions at

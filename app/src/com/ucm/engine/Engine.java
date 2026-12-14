@@ -514,6 +514,8 @@ public final class Engine {
                 return WORLD.tiles(num(p, "plane", 0));
             case "world.iconSprites":
                 return WORLD.iconSprites(Json.list(p, "areas"));
+            case "world.iconChoices":
+                return WORLD.iconChoices();
             case "world.picture":
                 return WORLD.picture(
                         num(p, "plane", 0),

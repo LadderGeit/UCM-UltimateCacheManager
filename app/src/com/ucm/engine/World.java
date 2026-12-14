@@ -9,6 +9,7 @@ import com.ucm.Prefs;
 import com.ucm.Settings;
 import com.ucm.cache.AreaSprites;
 import com.ucm.cache.CacheBytes;
+import com.ucm.cache.IconObjects;
 import com.ucm.cache.LocKind;
 import com.ucm.cache.MapFormat;
 import com.ucm.item.ItemCache;
@@ -181,6 +182,10 @@ final class World {
     private GroundTextures groundTextures;
     private MapIcons mapIcons;
     private AreaSprites areaSprites;
+
+    /** Area id to the object placed for it when an icon is added (IconObjects), read when asked. */
+    private Map<Integer, Integer> iconObjects;
+
     private NpcSpawns spawns;
 
     /**
@@ -421,6 +426,7 @@ final class World {
         groundTextures = GroundTextures.from(root.toFile());
         mapIcons = MapIcons.read(root);
         areaSprites = AreaSprites.open(root);
+        iconObjects = null;
         modelCache = Caches.items(root.toFile());
         // From a packed cache's server: the npcs it places (its game cache, less removed.json, plus
         // spawns.json), edited
@@ -1003,6 +1009,37 @@ final class World {
             if (img != null) out.put(String.valueOf(area), png(img));
         }
         return out;
+    }
+
+    /**
+     * Every minimap icon that can be added, to choose by its picture: the area and the object
+     * placed for it (IconObjects). Only areas an unnamed marker object carries are offered: adding
+     * the icon of a named object would mean placing that object, a portal or a stall, which is
+     * Browse and place's work. In revision 241 that is all 387 (measured 2026-12-14). Icons have no
+     * names to list them by: the area table names 882 of its 1,269 areas, but those are the world
+     * map's place labels (Lumbridge, Falador), never an icon's.
+     */
+    synchronized Map<String, Object> iconChoices() throws IOException {
+        needRegion();
+        if (areaSprites == null) areaSprites = AreaSprites.open(root);
+        if (iconObjects == null) iconObjects = IconObjects.read(root, objectDefs);
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map.Entry<Integer, Integer> e : new java.util.TreeMap<>(iconObjects).entrySet()) {
+            if (!areaSprites.areas().contains(e.getKey())) continue;
+            if (!objectDefs.get(e.getValue()).name.isBlank()) continue;
+            Map<String, Object> c = new LinkedHashMap<>();
+            c.put("area", e.getKey());
+            c.put("object", e.getValue());
+            out.add(c);
+        }
+        return Map.of("choices", out);
+    }
+
+    /**
+     * A minimap icon as the picker lists it: by its area, the number its picture is filed under.
+     */
+    private String iconName(int objectId) {
+        return "#" + objectDefs.get(objectId).mapIcon;
     }
 
     // --- the map picture ----------------------------------------------------------------
@@ -3097,6 +3134,8 @@ final class World {
                                 plane,
                                 frame);
                 case "duplicateNpc" -> inAreaOf(ref, this::duplicateNpc);
+                case "addIcon" -> addIconAt(num(p, "id"), num(p, "x"), num(p, "y"), plane, frame);
+                case "duplicateIcon" -> inAreaOf(ref, this::duplicateIcon);
                 case "npcFields" ->
                         inAreaOf(ref, r -> npcFields(r, (Map<String, Object>) p.get("fields")));
                 case "cut" -> cut(refs, plane);
@@ -4142,6 +4181,78 @@ final class World {
         return answer(
                 objectName(icon.id) + " moved to " + where(x, y),
                 List.of("t:" + x + ":" + y + ":" + from[2]));
+    }
+
+    private Map<String, Object> addIconAt(int id, int x, int y, int plane, boolean frame) {
+        Spot at = target(x, y, frame, focus);
+        if (at == null) throw new Engine.Refused("Select a tile first - the icon goes on it");
+        activate(at.area());
+        return addIcon(id, at.x(), at.y(), plane);
+    }
+
+    /**
+     * A minimap icon put down: its marker object, as a ground decoration, which is how the game's
+     * own markers stand (2752, the prayer symbol by the altar). Refused on a tile that has a ground
+     * decoration already: two is a map the client cannot load.
+     */
+    private Map<String, Object> addIcon(int id, int x, int y, int plane) {
+        if (!onGrid(x, y)) throw new Engine.Refused("Select a tile first - the icon goes on it");
+        if (objectDefs.get(id).mapIcon < 0)
+            throw new Engine.Refused(objectName(id) + " puts no icon on the map");
+        RegionToml.Loc inTheWay = groundDecorationAt(x, y, plane, null);
+        if (inTheWay != null) {
+            throw new Engine.Refused(
+                    where(x, y)
+                            + " already has "
+                            + objectName(inTheWay.id)
+                            + " - a tile can only hold one ground decoration");
+        }
+        snapshot();
+        RegionToml.Loc loc =
+                new RegionToml.Loc(id, MapFormat.attributes(MapFormat.GROUND_DECORATION, 0));
+        region.tile(x, y, plane).objects.add(loc);
+        edited(false, true, false);
+        return answer(
+                "Added icon " + iconName(id) + " on " + where(x, y),
+                List.of(refOf(loc, x, y, plane)));
+    }
+
+    /**
+     * A copy of a minimap icon on the nearest tile that can take it, selected: it is the one about
+     * to be dragged where it goes, as Duplicate NPC does.
+     */
+    private Map<String, Object> duplicateIcon(String ref) {
+        if (!(resolve(ref) instanceof RegionToml.Loc icon) || objectDefs.get(icon.id).mapIcon < 0)
+            throw new Engine.Refused("Select a minimap icon first");
+        int[] from = placeOf(ref);
+        boolean decoration =
+                com.ucm.toml.TileSlots.slotOf(icon.type())
+                        == com.ucm.toml.TileSlots.Slot.GROUND_DECORATION;
+        int[] to = null;
+        for (int r = 1; r < GRID && to == null; r++) {
+            for (int dx = -r; dx <= r && to == null; dx++) {
+                for (int dy = -r; dy <= r && to == null; dy++) {
+                    if (Math.max(Math.abs(dx), Math.abs(dy)) != r) continue;
+                    int x = from[0] + dx, y = from[1] + dy;
+                    if (onGrid(x, y)
+                            && (!decoration || groundDecorationAt(x, y, from[2], null) == null))
+                        to = new int[] {x, y};
+                }
+            }
+        }
+        if (to == null)
+            throw new Engine.Refused("No tile in this region can take another ground decoration");
+        snapshot();
+        RegionToml.Loc copy = new RegionToml.Loc(icon.id, icon.attributes);
+        region.tile(to[0], to[1], from[2]).objects.add(copy);
+        edited(false, true, false);
+        return answer(
+                "Duplicated icon "
+                        + iconName(icon.id)
+                        + " onto "
+                        + where(to[0], to[1])
+                        + "  ·  drag it where it goes",
+                List.of(refOf(copy, to[0], to[1], from[2])));
     }
 
     private RegionToml.Loc groundDecorationAt(int x, int y, int z, RegionToml.Loc moving) {
@@ -5217,7 +5328,7 @@ final class World {
                                             + ")  ·  "
                                             + "the server places them at its next start"
                                     : what + " already matches the game: nothing to write")
-                            : "Saved"
+                            : "Saved "
                                     + what
                                     + " into "
                                     + PackedSource.shown(customs)
