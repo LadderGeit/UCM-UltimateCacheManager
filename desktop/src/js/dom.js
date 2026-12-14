@@ -70,6 +70,16 @@ export function clear(el) {
 }
 
 /**
+ * Commits the box being typed in inside [within], as leaving it would. Fields send their value on
+ * change, which fires when they lose focus, so a Save pressed while still typing saved without the
+ * change.
+ */
+export function commitTyping(within) {
+  const typing = document.activeElement;
+  if (typing && within.contains(typing) && typing.matches('input, textarea')) typing.blur();
+}
+
+/**
  * Replaces a scrolling list's rows with [rows] (a node or an array of them) where it is scrolled to, then brings the row
  * marked .on into view only if it is out of it. Clearing a list first scrolls it to the top, and
  * bringing the chosen row back from there left it at the bottom edge: every click moved the list.

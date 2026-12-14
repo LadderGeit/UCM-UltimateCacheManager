@@ -45,6 +45,12 @@ item without a whole-number price and stock stops the whole shop loading; items
 past the 200 the shop window holds are left out. A new item takes the cache's
 value as its price in a coin shop and the stock most of the shop's items have.
 
+**Noted.** A shop sells a noted item as the note itself (`cert_salmon`), a separate item.
+Ticking **Noted** swaps the line to the item's note and back, keeping its price, stock and
+comment; the icon is the note's. An item with no noted form (coins, runes, anything
+stackable) has the box greyed out. The Drop Table Editor's Noted is a flag on the drop, and
+a noted drop shows the note's icon too.
+
 **Linking is an extra.** Only when the server has `data/shop-links.json` does
 the page show its **Linked to** card: who opens the shop. The file is a list, one entry per line:
 

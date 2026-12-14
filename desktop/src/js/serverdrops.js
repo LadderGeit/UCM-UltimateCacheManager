@@ -8,7 +8,7 @@
 // goes there and comes back as the whole document. Item search and icons are the
 // Drops engine's, which reads the packed cache's items.
 
-import { h, ico, clear, shortPath, refill, listKeys } from './dom.js';
+import { h, ico, clear, shortPath, refill, listKeys, commitTyping } from './dom.js';
 import { call, status } from './state.js';
 import * as Dialog from './dialog.js';
 import * as Menu from './menu.js';
@@ -29,6 +29,7 @@ export function mountServer(root) {
   let doc = null;
   let portrait = null;
   let queue = Promise.resolve();
+  let saveBtn = null; // the head's Save, turned on while a field holds an unsent change
   const icons = new Map();
   // The tables a link was followed from, newest last, for "Back to ...". Opening one from the list starts afresh.
   let trail = [];
@@ -191,7 +192,7 @@ export function mountServer(root) {
         h('button.iconbtn', { title: 'Redo  (Ctrl+Y)', 'aria-label': 'Redo', disabled: !doc.canRedo, onclick: () => history('redo') }, ico('redo')),
         doc.kind === 'shared' ? null : h('button.btn.ghost', { onclick: simulate, title: 'Roll the table many times as the server does, and count what drops' }, ico('play'), 'Simulate'),
         h('button.btn.ghost', { onclick: viewFile }, ico('list'), 'View file'),
-        h('button.btn.primary', { disabled: !doc.dirty, title: 'Save  (Ctrl+S)', onclick: () => save() }, 'Save')));
+        saveBtn = h('button.btn.primary', { disabled: !doc.dirty, title: 'Save  (Ctrl+S)', onclick: () => save() }, 'Save')));
   }
 
   // The in-game column at a drop rate: the server boosts drops of 1/256 or rarer by it, and shares out
@@ -273,7 +274,7 @@ export function mountServer(root) {
     const cells = [
       h('div.c-name',
         h('span.grip', { title: 'Drag to move' }),
-        h('img.icon36', { 'data-item': it.itemId, alt: '', src: icons.get(it.itemId) || null, draggable: 'false' }),
+        h('img.icon36', { 'data-item': it.iconId, alt: '', src: icons.get(it.iconId) || null, draggable: 'false' }),
         h('div.nm-wrap',
           it.link
             ? h('span.nm', h('button.dlink', { onclick: () => follow(it.link), title: it.kind === 'clue' ? 'Open the reward casket\'s table' : 'Open this shared table' }, it.label), ...tags)
@@ -326,6 +327,8 @@ export function mountServer(root) {
       else if (e.key === 'Escape') { e.preventDefault(); input.value = original; input.blur(); }
     });
     input.addEventListener('change', () => { if (input.value.trim() !== original) commit(input.value.trim()); });
+    // A change still being typed can be saved: Save commits it first (commitTyping).
+    input.addEventListener('input', () => { if (saveBtn && doc) saveBtn.disabled = !doc.dirty && input.value.trim() === original; });
     return input;
   }
 
@@ -521,6 +524,7 @@ export function mountServer(root) {
   // --- saving ------------------------------------------------------------------------
 
   async function save(force = false) {
+    commitTyping(main);
     await queue;
     if (!doc || !doc.dirty) return true;
     let r;
@@ -564,7 +568,7 @@ export function mountServer(root) {
   async function loadIcons() {
     if (!doc) return;
     const rows = doc.sections.flatMap(s => [...s.rows, ...(s.tables || []).flatMap(t => t.rows)]);
-    const ids = [...new Set(rows.map(r => r.itemId).filter(id => id != null && !icons.has(id)))];
+    const ids = [...new Set(rows.map(r => r.iconId).filter(id => id != null && !icons.has(id)))];
     if (!ids.length) return;
     for (const id of ids) icons.set(id, null);
     try {

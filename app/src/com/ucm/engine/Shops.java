@@ -106,6 +106,7 @@ final class Shops {
     private final Map<String, Integer> locs = new HashMap<>();
     private final Map<Integer, String> locNames = new HashMap<>();
     private final Map<Integer, String> itemLabels = new HashMap<>();
+    private final Map<Integer, Integer[]> notes = new HashMap<>();
 
     /** Where each npc stands, from the server's spawns: read once per layout, on first use. */
     private Map<Integer, List<List<Integer>>> spawns;
@@ -171,6 +172,7 @@ final class Shops {
             objDefs = null;
             textures = null;
             itemLabels.clear();
+            notes.clear();
             if (root != null) {
                 try {
                     items = com.ucm.Caches.items(root);
@@ -635,6 +637,11 @@ final class Shops {
                         : symbol != null
                                 ? String.valueOf(symbol)
                                 : id != null ? "Item " + id : "(no item)");
+        // A shop sells a noted item as the note itself ("cert_salmon"): Noted swaps the line
+        // between
+        // the two.
+        r.put("noted", resolved != null && isNote(resolved));
+        r.put("canNote", resolved != null && noteFlip(resolved) != null);
         r.put("price", e.get(ShopFile.PRICE));
         r.put("stock", e.get(ShopFile.STOCK));
         String noteKey =
@@ -899,6 +906,7 @@ final class Shops {
         String v = value == null ? "" : value.trim();
         switch (field == null ? "" : field) {
             case "price", "stock" -> current.setItem(index, field, wholeNumber(v, field));
+            case "noted" -> setNoted(index, v.equals("true"));
             case "note" -> {
                 Map<String, Object> e = current.entries().get(index);
                 String key =
@@ -958,26 +966,83 @@ final class Shops {
     /** Makes item [index] sell item [id] instead, keeping its price, stock and notes. */
     private void changeItem(int index, int id) {
         Map<String, Object> e = current.entries().get(index);
-        Object oldSymbol = e.get(ShopFile.ITEM);
-        Integer oldId =
-                e.get(ShopFile.ID) instanceof Integer i
-                        ? i
-                        : oldSymbol == null ? null : objs.get(String.valueOf(oldSymbol));
+        Integer oldId = itemAt(index);
         String oldName = oldId == null ? null : label(oldId);
-        String symbol = objNames.get(id);
-        if (symbol != null && (oldSymbol != null || !e.containsKey(ShopFile.ID))) {
-            current.setItem(index, ShopFile.ITEM, symbol);
-            current.setItem(index, ShopFile.ID, null);
-        } else {
-            current.setItem(index, ShopFile.ID, id);
-            current.setItem(index, ShopFile.ITEM, null);
-        }
+        swapItem(index, id);
         // A note that was the old item's name follows the item.
         String name = label(id);
         for (String key : List.of(ShopFile.COMMENT, ShopFile.NAME)) {
             if (name != null && oldName != null && oldName.equals(e.get(key)))
                 current.setItem(index, key, name);
         }
+    }
+
+    /** The item a line names, by its id or its symbol; null when neither is known. */
+    private Integer itemAt(int index) {
+        Map<String, Object> e = current.entries().get(index);
+        if (e.get(ShopFile.ID) instanceof Integer i) return i;
+        Object symbol = e.get(ShopFile.ITEM);
+        return symbol == null ? null : objs.get(String.valueOf(symbol));
+    }
+
+    /**
+     * Points a line at item [id], by its symbol where it has one, as the line named the old one.
+     */
+    private void swapItem(int index, int id) {
+        Map<String, Object> e = current.entries().get(index);
+        String symbol = objNames.get(id);
+        if (symbol != null && (e.get(ShopFile.ITEM) != null || !e.containsKey(ShopFile.ID))) {
+            current.setItem(index, ShopFile.ITEM, symbol);
+            current.setItem(index, ShopFile.ID, null);
+        } else {
+            current.setItem(index, ShopFile.ID, id);
+            current.setItem(index, ShopFile.ITEM, null);
+        }
+    }
+
+    /**
+     * Sells the line's item noted or not: the item and its note are separate items, so this swaps
+     * one for the other. The note is left as it was: "Salmon" still says what it is.
+     */
+    private void setNoted(int index, boolean noted) {
+        Integer id = itemAt(index);
+        if (id == null) throw new Engine.Refused("This line names no item the cache has");
+        if (isNote(id) == noted) return;
+        Integer other = noteFlip(id);
+        if (other == null) throw new Engine.Refused(label(id) + " has no noted form");
+        swapItem(index, other);
+    }
+
+    /** An item's noted_id and noted_template, from the cache; nulls when unknown. */
+    private Integer[] noteOf(int id) {
+        return notes.computeIfAbsent(
+                id,
+                k -> {
+                    if (items == null) return new Integer[2];
+                    try {
+                        com.ucm.item.ItemCache.ItemEntry e = items.load(k);
+                        return new Integer[] {e.getInt("noted_id"), e.getInt("noted_template")};
+                    } catch (IOException | RuntimeException ex) {
+                        return new Integer[2];
+                    }
+                });
+    }
+
+    /** Whether [id] is a note: drawn from a template over the item it stands for. */
+    private boolean isNote(int id) {
+        Integer template = noteOf(id)[1];
+        return template != null && template != -1;
+    }
+
+    /**
+     * The other half of [id]'s pair: its note for an item, its item for a note; null when it has
+     * none (coins, arrows, anything stackable).
+     */
+    private Integer noteFlip(int id) {
+        Integer link = noteOf(id)[0];
+        if (link == null || link <= 0) return null;
+        if (isNote(id)) return link;
+        return isNote(link) ? link : null;
     }
 
     private String symbolOf(String kind, int id) {

@@ -606,7 +606,7 @@ input.bc::placeholder { color: #3e434b; }
 
 /* ---------- the shop manager (shops.js): the drop page's list and cards, with a links panel beside the stock ---------- */
 /* Price and stock as wide as the largest stack the client holds, 2,147,483,647, in the mono face. */
-.drops.shops { --hue: #d4b04c; --dcols: minmax(200px, 1fr) 118px 118px minmax(100px, .6fr) 26px; }
+.drops.shops { --hue: #d4b04c; --dcols: minmax(150px, 1fr) 118px 118px 48px minmax(64px, .5fr) 26px; }
 .shops .snew { justify-content: center; }
 .shops .sfolder { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; padding: 8px 4px 0;
   border-top: 1px solid var(--line-soft); font-size: 11.5px; }

@@ -716,6 +716,10 @@ final class ServerDrops {
         // stackable) is skipped by the server when noted, so the page greys the box out.
         m.put("canNote", itemId != null && kind.equals("item") && hasNote(itemId));
         m.put("stackable", itemId != null && kind.equals("item") && stackable(itemId));
+        // A noted drop shows the note's own picture, as the game does.
+        boolean shownNoted =
+                itemId != null && Boolean.TRUE.equals(e.get("noted")) && hasNote(itemId);
+        m.put("iconId", shownNoted ? noteOf(itemId)[0] : itemId);
         m.put("note", e.get("note"));
         m.put("when", e.get("when"));
         m.put("onKill", e.get("on_kill"));

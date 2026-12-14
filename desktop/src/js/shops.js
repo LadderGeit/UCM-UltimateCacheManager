@@ -8,7 +8,7 @@
 // comes back as the whole document. Item search and icons are the Drops
 // engine's, which reads the same cache.
 
-import { h, ico, clear, shortPath, refill, listKeys } from './dom.js';
+import { h, ico, clear, shortPath, refill, listKeys, commitTyping } from './dom.js';
 import { call, status } from './state.js';
 import * as Dialog from './dialog.js';
 import * as Menu from './menu.js';
@@ -35,6 +35,7 @@ export function mount(root) {
   let filter = '';
   let doc = null;
   let queue = Promise.resolve();
+  let saveBtn = null; // the head's Save, turned on while a field holds an unsent change
   const icons = new Map();
   const portraits = new Map();
 
@@ -179,7 +180,7 @@ export function mount(root) {
         h('button.iconbtn', { title: 'Redo  (Ctrl+Y)', 'aria-label': 'Redo', disabled: !doc.canRedo, onclick: () => history('redo') }, ico('redo')),
         h('button.iconbtn', { title: 'More', 'aria-label': 'Shop actions', onclick: e => shopMenu(e) }, ico('more')),
         h('button.btn.ghost', { onclick: viewFile }, ico('list'), 'View file'),
-        h('button.btn.primary', { disabled: !doc.dirty, title: 'Save  (Ctrl+S)', onclick: () => save() }, 'Save')));
+        saveBtn = h('button.btn.primary', { disabled: !doc.dirty, title: 'Save  (Ctrl+S)', onclick: () => save() }, 'Save')));
   }
 
   function shopMenu(e) {
@@ -235,7 +236,7 @@ export function mount(root) {
         h('span.dsec-icon', ico('list')),
         h('h3', 'Stock', h('span.faint.dsec-about', ` · ${n(doc.count)} of the ${n(doc.max)} the window holds`)),
         h('button.btn.small.ghost', { onclick: () => addItem(END) }, ico('plus'), 'Add item')),
-      h('div.dcols', ['Item', 'Price', 'Stock', 'Note', ''].map((c, i) => h('span', { class: i === 0 || i === 3 ? 'left' : null }, c))),
+      h('div.dcols', ['Item', 'Price', 'Stock', 'Noted', 'Note', ''].map((c, i) => h('span', { class: i === 0 || i === 4 ? 'left' : null }, c))),
       doc.items.length ? doc.items.map(row) : h('div.drow.empty', h('span.faint', 'Nothing for sale yet - Add item puts the first on the shelf.')));
   }
 
@@ -268,9 +269,18 @@ export function mount(root) {
         it.problem ? h('span.dwarn', { title: it.problem }, ico('alert'), it.problem) : null)),
     textInput(it.price == null ? '' : n(it.price), set('price'), 'The price, in the shop\'s currency'),
     textInput(it.stock == null ? '' : n(it.stock), set('stock'), 'The stock the shop window shows'),
+    notedBox(it, set('noted')),
     textInput(it.note || '', set('note'), 'A note for whoever reads the file', 'note'),
     h('button.iconbtn.small', { title: 'Item actions', 'aria-label': 'Item actions', onclick: e => rowMenu(e, it) }, ico('more')));
     return el;
+  }
+
+  // A noted item is its note, a separate item: ticking swaps the line to it, and the icon with it.
+  // Greyed out for an item with no noted form (coins, runes, anything stackable).
+  function notedBox(it, commit) {
+    const off = !it.canNote;
+    return h('label.dnoted', { class: off ? 'off' : null, title: off ? 'This item has no noted form' : it.noted ? 'Sold noted' : 'Sell it noted' },
+      h('input', { type: 'checkbox', checked: it.noted, disabled: off, onchange: e => commit(String(e.target.checked)) }));
   }
 
   function rowMenu(e, it) {
@@ -429,6 +439,8 @@ export function mount(root) {
       else if (e.key === 'Escape') { e.preventDefault(); input.value = original; input.blur(); }
     });
     input.addEventListener('change', () => { if (input.value.trim() !== original) commit(input.value.trim()); });
+    // A change still being typed can be saved: Save commits it first (commitTyping).
+    input.addEventListener('input', () => { if (saveBtn && doc) saveBtn.disabled = !doc.dirty && input.value.trim() === original; });
     return input;
   }
 
@@ -554,6 +566,7 @@ export function mount(root) {
   // --- saving --------------------------------------------------------------------
 
   async function save(force = false) {
+    commitTyping(main);
     await queue;
     if (!doc || !doc.dirty) return true;
     let r;
