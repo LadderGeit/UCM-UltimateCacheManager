@@ -1555,6 +1555,9 @@ export function mount(root) {
     Views.markDirty(ID, false);
     status(r.said, 'good');
     renderHead();
+    // Saving npcs reads them back as a new list: the npcs drawn, the tiles' npcs and the selection
+    // are fetched again, or their picks point into the list that is gone.
+    await loadPlane();
     return true;
   }
 

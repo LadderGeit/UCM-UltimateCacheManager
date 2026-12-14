@@ -1499,6 +1499,24 @@ final class World {
         }
     }
 
+    /**
+     * After the spawn list was read again (a packed server's save): every region on screen draws
+     * and picks from the new one. Kept, the npc models still held the old list's npcs, which the
+     * new list does not contain, so every npc picked as "n:-1", the page dropped it, and no npc
+     * could be selected or moved until the region was opened again.
+     */
+    private void spawnsReplaced() {
+        for (Area a : areas) {
+            if (a == active) continue;
+            a.render.setSpawns(spawns, a.baseX, a.baseY);
+            a.npcModels = null;
+            a.npcModelSpawns = null;
+            a.sceneNpcs++;
+        }
+        render.setSpawns(spawns, baseX, baseY);
+        changed(false, false, true);
+    }
+
     /** Makes an area the one the commands read and write. */
     private void activate(Area a) {
         if (a == null || a == active) return;
@@ -5146,6 +5164,7 @@ final class World {
         }
         if (intoPatches > 0) onDisk.clear();
         int files = 0;
+        boolean spawnsReread = false;
         if (spawns != null && spawns.isDirty()) {
             if (serverSpawns != null) {
                 // The server's own files: what changed is written into data/npcs, then everything
@@ -5157,6 +5176,7 @@ final class World {
                 }
                 serverSpawns = serverSpawns.again();
                 spawns = serverSpawns.spawns();
+                spawnsReread = true;
             } else {
                 files += spawns.dirtyFileCount();
                 spawns.save();
@@ -5171,6 +5191,7 @@ final class World {
         // The spawn files are written whole, so every region on screen starts again from them.
         for (Area a : areas) a.savedSpawns = spawnsIn(a);
         activate(focus);
+        if (spawnsReread) spawnsReplaced();
         version++;
         String regions =
                 changed.size() == 1

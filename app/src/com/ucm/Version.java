@@ -14,7 +14,7 @@ package com.ucm;
 public final class Version {
 
     public static final String APP_NAME = "Ultimate Cache Manager";
-    public static final String VERSION = "0.8.0";
+    public static final String VERSION = "0.8.1";
 
     private Version() {}
 }

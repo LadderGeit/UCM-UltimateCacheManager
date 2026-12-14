@@ -1,10 +1,9 @@
+0.8.1:
+- Fixed an issue where NPCs could no longer be selected or moved in the World Editor after saving them on a packed cache's server
+
 0.8.0:
 - Added the Shop Manager: Edit shop titles, currency and item prices and stock. Works on any server using .JSON based shops
 - Link your shop to specific NPC's and/or objects
 - UCM warns about items your server would skip or that would stop a shop from loading. It also notifies on missing links to open the shop
 - Added a "Shops" card to the NPC Manager showing which shops an NPC opens
 - Fixed an issue where clicking an entry in a list would make the list jump, lists can now also be browser with the arrow keys
-
-0.7.0:
-- UCM is now free and open source (MIT)
-- Interface Editor: you now provide your own sprites, UCM no longer ships any
