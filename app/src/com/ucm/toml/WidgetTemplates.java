@@ -37,12 +37,16 @@ public final class WidgetTemplates {
         }
     }
 
-    /** A 512x300 root layer and nothing else. */
+    /** A root layer the size of the game screen (Layout.SCREEN_W x SCREEN_H) and nothing else. */
     public static String blankRoot(int id) {
         return "root = "
                 + id
                 + "\n"
-                + "\n[0]\nx = 0\ny = 0\nwidth = 512\nheight = 300\n"
+                + "\n[0]\nx = 0\ny = 0\nwidth = "
+                + Layout.SCREEN_W
+                + "\nheight = "
+                + Layout.SCREEN_H
+                + "\n"
                 + "content = 0\nparent = -1\n"
                 + "\n[0.cs2]\nalign_x = \"Min\"\nalign_y = \"Min\"\n"
                 + "align_width = \"Abs\"\nalign_height = \"Abs\"\nactions = []\n"

@@ -34,6 +34,9 @@ const SIZE_SHOWN = ['Fixed', 'Stretch', 'Percent'];
 const ALIGN_RAW = ['Min', 'Center', 'Max'];
 const ALIGN_X = ['Left', 'Center', 'Right'];
 const ALIGN_Y = ['Top', 'Center', 'Bottom'];
+/** The icon for each text alignment, in ALIGN_RAW order. */
+const TEXT_ICONS_X = ['text-left', 'text-center', 'text-right'];
+const TEXT_ICONS_Y = ['text-top', 'text-middle', 'text-bottom'];
 const THS = 16384;
 
 // Every bit of the click mask this editor can name (Sidebar.MASK_BITS).
@@ -45,14 +48,17 @@ const MASK_BITS = [[1, 'continue', 'the click a dialogue\'s "click here to conti
   [1 << 15, 'on item', 'use it on an inventory item'], [1 << 16, 'on component', 'use it on another component'],
   [1 << 20, 'draggable', 'it can be dragged onto things'], [1 << 21, 'drop target', 'things can be dragged onto it']];
 
+/** The mask as the dropdown shows it closed: its total, then what it allows. */
 const describeMask = mask => {
-  if (!mask) return '0 - nothing can click this component.';
+  if (!mask) return '0 - nothing';
   const named = MASK_BITS.filter(([bit]) => mask & bit).map(([, name]) => name);
-  return `${mask} - ${named.length ? named.join(', ') : 'bits this editor does not name'}.`;
+  const known = MASK_BITS.reduce((all, [bit]) => all | bit, 0);
+  if (mask & ~known) named.push('bits this editor does not name');
+  return `${mask} - ${named.join(', ')}`;
 };
-const maskHelp = 'A total, not a choice: add the value of every click this component should accept.\n\n'
+const maskHelp = 'Which clicks this component accepts. Tick each one; the file stores their total.\n\n'
   + MASK_BITS.map(([bit, name, what]) => `${bit}  ${name} - ${what}`).join('\n')
-  + '\n\nAn ordinary button is 2. A right-click menu with ops 1, 2 and 3 is 2 + 4 + 8 = 14.'
+  + '\n\nAn ordinary button is op 1. A right-click menu with three entries is ops 1, 2 and 3.'
   + '\nEach op also needs a name in Op names, or the client builds no menu entry.';
 
 const kindIcon = kind => kind.includes('Text') ? 'type' : kind.startsWith('Sprite') ? 'image'
@@ -104,6 +110,8 @@ export function mount(root) {
   const selCard = h('section.fcard.fsel');
   const propsBody = h('div.fprops');
   const propsCard = h('section.fcard.fpropscard', h('header.fcard-head', ico('menu'), h('h3', 'Properties')), propsBody);
+  const scriptsBody = h('div.fprops');
+  const scriptsCard = h('section.fcard.fscriptscard', h('header.fcard-head', ico('code'), h('h3', 'Scripts')), scriptsBody);
   const tree = h('div.ftree', { tabindex: '0', role: 'tree', 'aria-label': 'Layers', 'aria-multiselectable': 'true' });
   const layersCard = h('section.fcard.flayers',
     h('header.fcard-head', ico('layers'), h('h3', 'Layers'),
@@ -113,8 +121,9 @@ export function mount(root) {
       h('button.iconbtn.small', { title: 'New layer  (L) - wraps the selection if there is one', 'aria-label': 'New layer', onclick: () => add('layer') }, ico('layers')),
       h('button.iconbtn.small', { title: 'Duplicate, including everything inside it', 'aria-label': 'Duplicate', onclick: duplicate }, ico('copy')),
       h('button.iconbtn.small', { title: 'Delete  (Delete)', 'aria-label': 'Delete', onclick: deleteSelected }, ico('trash'))));
-  const inspect = h('aside.finspect', selCard, propsCard, layersCard);
+  const inspect = h('aside.finspect', selCard, propsCard, scriptsCard, layersCard);
   collapsible(propsCard, ID, 'Properties');
+  collapsible(scriptsCard, ID, 'Scripts');
   collapsible(layersCard, ID, 'Layers');
   const layout = h('div.ifaces', side, main, inspect);
   root.append(layout);
@@ -190,7 +199,9 @@ export function mount(root) {
 
   async function loadSprites() {
     if (!doc) return;
-    const want = [...new Set(doc.comps.map(c => c.sprite).filter(id => id != null && id >= 0 && !sprites.has(id)))];
+    // What the components name, and what their scripts draw (a frame, a button, a lit close button).
+    const named = doc.comps.flatMap(c => [c.sprite, ...Object.values(c.drawn || {}).flat().flatMap(p => [p.sprite, p.hoverSprite])]);
+    const want = [...new Set(named.filter(id => id != null && id >= 0 && !sprites.has(id)))];
     if (!want.length) return;
     for (const id of want) sprites.set(id, null);
     try {
@@ -333,18 +344,27 @@ export function mount(root) {
   // --- properties (Sidebar) --------------------------------------------------------
 
   function renderProps() {
-    const active = document.activeElement && propsBody.contains(document.activeElement) ? document.activeElement.dataset.focus : null;
+    const focused = [propsBody, scriptsBody].find(body => body.contains(document.activeElement));
+    const active = focused ? document.activeElement.dataset.focus : null;
     const c = lead();
-    if (!c) { clear(propsBody).append(h('p.fhint', doc ? 'Select a component on the artboard or in Layers.' : '')); return; }
-    const scroll = propsBody.scrollTop;
+    if (!c) {
+      const hint = doc ? 'Select a component on the artboard or in Layers.' : '';
+      clear(propsBody).append(h('p.fhint', hint));
+      clear(scriptsBody).append(h('p.fhint', hint));
+      return;
+    }
+    if (maskOpenFor !== c.id) maskOpenFor = null;
+    const scroll = propsBody.scrollTop, scriptScroll = scriptsBody.scrollTop;
     const parts = [];
     const section = (title, rows) => { const r = rows.filter(Boolean); if (r.length) parts.push(h('div.fsub', title), ...r); };
     section('Transform', transform(c));
     section('Options', options(c));
     section('Appearance', appearance(c));
     clear(propsBody).append(...parts);
+    clear(scriptsBody).append(...scripts(c));
     propsBody.scrollTop = scroll;
-    if (active) { const el = propsBody.querySelector(`[data-focus="${CSS.escape(active)}"]`); if (el) el.focus(); }
+    scriptsBody.scrollTop = scriptScroll;
+    if (focused && active) { const el = focused.querySelector(`[data-focus="${CSS.escape(active)}"]`); if (el) el.focus(); }
   }
 
   const selection = () => sel().ids;
@@ -418,7 +438,20 @@ export function mount(root) {
     rows.push(h('div.falign', [['left', 'Align left'], ['hcenter', 'Centre horizontally'], ['right', 'Align right'],
       ['top', 'Align top'], ['vcenter', 'Centre vertically'], ['bottom', 'Align bottom']].map(([edge, label]) =>
       h('button.iconbtn.small', { title: label, 'aria-label': label, onclick: () => edit({ op: 'align', ids: ids(), edge }) }, ico('align-' + edge)))));
+    if (c.kind === 'Text') rows.push(textAlign(c));
     return rows;
+  }
+
+  /** Where the words sit inside a text component's box, as two groups of three pressed buttons. */
+  function textAlign(c) {
+    const group = (key, now, shown, icons, across) => ALIGN_RAW.map((raw, i) => {
+      const on = (now || 'Min') === raw;
+      const label = `Text ${across ? 'horizontally' : 'vertically'}: ${shown[i].toLowerCase()}`;
+      return h('button.iconbtn.small', { class: on ? 'on' : null, title: label, 'aria-label': label, 'aria-pressed': String(on),
+        onclick: () => { if (!on) write(c, '.cs2.Text', key, { text: raw }, true); } }, ico(icons[i]));
+    });
+    return h('div.falign.ftextalign', { title: 'Where the text sits inside its box' },
+      ...group('alignment_x', c.ax, ALIGN_X, TEXT_ICONS_X, true), ...group('alignment_y', c.ay, ALIGN_Y, TEXT_ICONS_Y, false));
   }
 
   function options(c) {
@@ -430,10 +463,34 @@ export function mount(root) {
         // The mask enables op 1; without a name for it the client builds no menu entry.
         if (on && !(c.actions || '').trim()) await write(c, suffix, 'actions', { list: 'Select' }, true);
       }, 'click')),
-      row('Click mask', numField(mask, v => write(c, suffix, 'click_mask', { int: v }), { focus: 'mask' }), maskHelp),
+      row('Click mask', maskChoice(c, suffix, mask), maskHelp),
+      maskOpenFor === c.id ? maskList(c, suffix, mask) : null,
       row('Op names', field(c.actions || '', v => write(c, suffix, 'actions', { list: v }), { focus: 'ops', placeholder: 'Select, Examine', title: 'Comma-separated, in op order' })),
-      h('p.fhint', describeMask(mask) + (mask && !(c.actions || '').trim() ? ' No op names, so nothing can actually be clicked - the mask alone is not enough.' : '')),
+      mask && !(c.actions || '').trim() ? h('p.fhint', 'No op names, so nothing can actually be clicked - the mask alone is not enough.') : null,
     ];
+  }
+
+  /**
+   * The component whose click mask list is open. It is kept across the re-render every tick
+   * causes, so several clicks can be ticked in a row, and closes when the selection moves on.
+   */
+  let maskOpenFor = null;
+
+  /** The click mask, closed: its total and what it allows, opening the list of clicks. */
+  function maskChoice(c, suffix, mask) {
+    const open = maskOpenFor === c.id;
+    return h('button.fmask', { type: 'button', dataset: { focus: 'mask' }, 'aria-expanded': String(open),
+      onclick: () => { maskOpenFor = open ? null : c.id; renderProps(); } },
+    h('span', describeMask(mask)), ico('chevron'));
+  }
+
+  /** Every click the mask can allow, each ticked on or off; bits this editor does not name are kept. */
+  function maskList(c, suffix, mask) {
+    return h('div.fmasklist', { role: 'group', 'aria-label': 'Click mask' }, MASK_BITS.map(([bit, name, what]) =>
+      h('label.icheck', { title: `${bit}: ${what}` },
+        h('input', { type: 'checkbox', checked: !!(mask & bit), dataset: { focus: 'mask-' + bit },
+          onchange: e => write(c, suffix, 'click_mask', { int: e.target.checked ? mask | bit : mask & ~bit }, true) }),
+        h('span', name), h('span.fmaskwhat', what))));
   }
 
   function fontChoice(c, suffix) {
@@ -454,9 +511,9 @@ export function mount(root) {
           row('Font', fontChoice(c, '.cs2.Text')),
           row('Colour', colour(c.color, (hex, deliberate) => write(c, '.cs2.Text', 'color', { hex }, deliberate), 'colour')),
           row('Shadow', check(c.shadowed, on => write(c, '.cs2.Text', 'shadowed', { bool: on }, true), 'shadow')),
-          row('Text align x', choice(c.ax || 'Min', ALIGN_RAW, ALIGN_X, v => write(c, '.cs2.Text', 'alignment_x', { text: v }, true), 'tax')),
-          row('Text align y', choice(c.ay || 'Min', ALIGN_RAW, ALIGN_Y, v => write(c, '.cs2.Text', 'alignment_y', { text: v }, true), 'tay')),
-          row('Line height', numField(c.lineHeight, v => write(c, '.cs2.Text', 'line_height', { int: v }), { focus: 'lh' })));
+          row('Line height', numField(c.lineHeight, v => write(c, '.cs2.Text', 'line_height', { int: v }), { focus: 'lh' }),
+            'Pixels from one line of text to the next, when the text runs to more than one line: a <br>, or words '
+            + 'wrapping at the box\'s width. 0 uses the font\'s own height. The artboard draws a single line, so this only shows in game.'));
         break;
       case 'DynText':
         rows.push(row('Font', fontChoice(c, '.cs1.DynamicText')),
@@ -489,6 +546,78 @@ export function mount(root) {
         rows.push(h('p.fhint', `No editable properties for ${c.kind} yet.`));
     }
     return rows;
+  }
+
+  /** "on_mouse_over" as a person reads it: "Mouse over". */
+  const eventLabel = event => {
+    const words = event.replace(/^on_/, '').replace(/_/g, ' ');
+    return words.charAt(0).toUpperCase() + words.slice(1);
+  };
+
+  /** An event picked from "Add a script" that has no hook yet, shown as an empty row to fill in. */
+  let addingScript = null;
+
+  const setScript = (c, event, text) => { addingScript = null; return edit({ op: 'script', id: c.id, event, text }); };
+
+  /**
+   * The component's script hooks as written, each editable; emptying one takes it out. A script
+   * the artboard draws is named, and any other says it only runs in game.
+   */
+  function scripts(c) {
+    if (c.cs1) return [h('p.fhint', 'Old-style components have no scripts.')];
+    const hooks = [...(c.scripts || [])];
+    if (addingScript && addingScript.id === c.id && !hooks.some(s => s.event === addingScript.event)) hooks.push({ event: addingScript.event, text: '' });
+    const rows = [];
+    for (const s of hooks) {
+      rows.push(row(eventLabel(s.event),
+        field(s.text, v => setScript(c, s.event, v), { focus: 'scr-' + s.event, mono: true, placeholder: '93(id)',
+          title: 'A script number and its arguments: id (this component), a number, interface:component or "text". Empty takes it out.' }),
+        `The script the game runs: ${s.event}.`));
+      const about = s.problem ? `The server cannot read this: ${s.problem}.`
+        : s.script == null ? 'Type a script and its arguments, then Enter.'
+          : s.label ? `Script ${s.script}: ${s.label}. The artboard draws it.`
+            : `Script ${s.script} runs in game; the artboard cannot draw it.`;
+      rows.push(h('p.fhint', about));
+    }
+    const free = (doc.scriptEvents || []).filter(e => !hooks.some(s => s.event === e));
+    if (free.length) {
+      const pick = h('select', { dataset: { focus: 'scr-add' } },
+        h('option', { value: '' }, 'Add a script…'), free.map(e => h('option', { value: e }, eventLabel(e))));
+      pick.addEventListener('change', () => {
+        if (!pick.value) return;
+        addingScript = { id: c.id, event: pick.value };
+        renderProps();
+        const input = scriptsBody.querySelector(`[data-focus="scr-${CSS.escape(pick.value)}"]`);
+        if (input) input.focus();
+      });
+      rows.push(pick);
+    }
+    if (!hooks.length) rows.unshift(...scriptsUnder(c));
+    return rows;
+  }
+
+  /** How many of the components under a scriptless one are offered, nearest first. */
+  const UNDER_SHOWN = 3;
+
+  /**
+   * The components with scripts that lie under [c], for a component with none of its own. A
+   * button's label is drawn over the button and is what a click on the artboard picks, but the
+   * label has no scripts: the layer under it does, and in game its hover still fires through the
+   * label. Without this the panel showed nothing for what looks like the button.
+   */
+  function scriptsUnder(c) {
+    if (!c.abs) return [];
+    const [x, y, w, hgt] = c.abs;
+    const cx = x + w / 2, cy = y + hgt / 2;
+    const under = doc.comps.filter(o => o.id !== c.id && o.abs && o.scripts && o.scripts.length
+      && cx >= o.abs[0] && cx < o.abs[0] + o.abs[2] && cy >= o.abs[1] && cy < o.abs[1] + o.abs[3]);
+    if (!under.length) return [];
+    under.sort((a, b) => a.abs[2] * a.abs[3] - b.abs[2] * b.abs[3]);
+    const pick = id => { canvas.setSelection([id], id, true); syncTree(); renderSelection(); renderProps(); };
+    return [h('p.fhint', `#${c.id} runs no scripts of its own. Under it:`),
+      ...under.slice(0, UNDER_SHOWN).map(o => h('div.fscriptunder',
+        h('button.btn.small', { title: `Select #${o.id} to see and edit its scripts`, onclick: () => pick(o.id) }, `#${o.id}`),
+        h('span', o.scripts.map(s => `${eventLabel(s.event)} ${s.text}`).join(' · '))))];
   }
 
   // --- the Layers tree -----------------------------------------------------------------

@@ -179,6 +179,24 @@ public final class TomlFile {
         return String.join("\n", out);
     }
 
+    /**
+     * Takes {@code key}'s line out of the given section. Returns the new block text, or the block
+     * unchanged when the section or the key is not there.
+     */
+    public static String removeRaw(String blockText, int id, String suffix, String key) {
+        Range r = sectionRange(blockText, id, suffix);
+        if (r == null) return blockText;
+        Pattern re = Pattern.compile("^" + Pattern.quote(key) + " = .*$");
+        for (int i = r.start + 1; i < r.end; i++) {
+            if (re.matcher(r.lines[i]).matches()) {
+                List<String> out = new ArrayList<>(java.util.Arrays.asList(r.lines));
+                out.remove(i);
+                return String.join("\n", out);
+            }
+        }
+        return blockText;
+    }
+
     // --- typed helpers -----------------------------------------------------
 
     public static Integer getInt(String block, int id, String suffix, String key) {
@@ -225,6 +243,40 @@ public final class TomlFile {
         if (v == null) return null;
         Matcher m = Pattern.compile("^\"(.*)\"$").matcher(v);
         return m.matches() ? m.group(1) : v;
+    }
+
+    /**
+     * What a TOML string holds: a basic string ({@code "…"}) with its escapes undone, or a literal
+     * one ({@code '…'}) as it stands. A value that is neither comes back trimmed, as written.
+     */
+    public static String stringValue(String raw) {
+        String v = raw.trim();
+        if (v.length() >= 2 && v.startsWith("'") && v.endsWith("'"))
+            return v.substring(1, v.length() - 1);
+        if (v.length() >= 2 && v.startsWith("\"") && v.endsWith("\""))
+            return unescape(v.substring(1, v.length() - 1));
+        return v;
+    }
+
+    /** The inside of a TOML basic string, with its escapes undone. */
+    public static String unescape(String s) {
+        if (s.indexOf('\\') < 0) return s;
+        StringBuilder out = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            char ch = s.charAt(i);
+            if (ch != '\\' || i + 1 >= s.length()) {
+                out.append(ch);
+                continue;
+            }
+            char next = s.charAt(++i);
+            switch (next) {
+                case 'n' -> out.append('\n');
+                case 't' -> out.append('\t');
+                case '"', '\\' -> out.append(next);
+                default -> out.append('\\').append(next);
+            }
+        }
+        return out.toString();
     }
 
     // --- colour conversion (signed int32 with alpha byte <-> rgb hex) ------

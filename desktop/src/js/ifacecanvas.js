@@ -7,6 +7,12 @@
 // its box. Text is the game's own bitmap fonts, recoloured per run of
 // <col=...>, rather than a lookalike.
 //
+// What the game's own scripts draw into a component - a window frame, a stone
+// button - comes from the engine as pieces (ScriptDrawings.java), drawn over the
+// component's children the way the client draws what a script creates. Under
+// the pointer a component shows what its mouse-over script draws, and after the
+// pointer leaves what its mouse-leave script draws, as in game.
+//
 // The pointer rules are CanvasPanel's: the topmost component wins a click,
 // except that a selection made in the Layers tree can be grabbed through
 // whatever is drawn over it; a press on something selected keeps the group so
@@ -14,7 +20,7 @@
 // selects what it wholly encloses. A drag moves the elements here at once and
 // is written as one edit when the button comes up.
 
-import { padHex, u8, CHANNEL_MAX, ANGLE_TURN, CIRCLE, DEFAULT_FONT } from './game.js';
+import { padHex, u8, CHANNEL_MAX, ANGLE_TURN, CIRCLE, DEFAULT_FONT, SPRITE_STAND_INS } from './game.js';
 
 const HANDLE = 8;
 const MIN_ZOOM = 0.1, MAX_ZOOM = 8;
@@ -29,11 +35,6 @@ const MIN_OPACITY = 0.15;
 /** A missing sprite is labelled with its id when its box is at least this big. */
 const LABEL_MIN = { W: 30, H: 10 };
 const SEL = '#ffed4c';
-
-const SPRITE_STYLES = { 4546: '#3d342a', 4547: '#4a3d2c', 4548: '#6b5636', 4549: '#6b5636', 4550: '#45392a',
-  4570: '#41352a', 4571: '#2c251b', 4572: '#332b20', 4518: '#5b1f1f', 1120: '#3a3128' };
-const SPRITE_BORDERS = { 1120: '#241f19' };
-const SPRITE_LABELS = { 4518: '✕' };
 
 const isLayer = k => k === 'Layer' || k === 'Layer1';
 const TAG = /<(\/?)(col|shad|u|br)(?:=([0-9a-fA-F]{1,6}))?>/gi;
@@ -136,6 +137,9 @@ export function createCanvas(host, events) {
   let sprites = new Map(), fonts = new Map();
   const options = { showHidden: false, outlines: false };
   const elements = new Map();       // id -> its element
+  const drawnEls = new Map();       // id -> the layer its scripts' pieces are drawn in
+  const mouseState = new Map();     // id -> 'over' or 'leave': where the pointer has been
+  let hoveredPiece = null;          // "id:index" of a piece showing its lit graphic
   let zoom = 1, panX = 0, panY = 0, placed = false;
   const selection = new Set();
   let primary = null, fromTree = false;
@@ -162,6 +166,8 @@ export function createCanvas(host, events) {
 
   function render() {
     elements.clear();
+    drawnEls.clear();
+    for (const id of [...mouseState.keys()]) if (!byId.has(id)) mouseState.delete(id);
     content.replaceChildren();
     if (!doc) { board.hidden = true; paintOverlay(); return; }
     board.hidden = false;
@@ -197,6 +203,14 @@ export function createCanvas(host, events) {
     el.append(own);
     elements.set(c.id, el);
     for (const child of children.get(c.id) || []) drawComp(child, el, visiting);
+    if (c.drawn) {
+      const drawn = document.createElement('div');
+      drawn.className = 'ic-drawn';
+      if (c.hiddenEff) drawn.classList.add('ic-ghost');
+      drawnEls.set(c.id, drawn);
+      drawPieces(c);
+      el.append(drawn);
+    }
     parentEl.append(el);
     visiting.delete(c.id);
   }
@@ -229,6 +243,74 @@ export function createCanvas(host, events) {
     }
   }
 
+  /**
+   * What a component's scripts have drawn by now: on load, then the mouse-over drawing under
+   * the pointer, then the mouse-leave one - each falling back to the one before when the
+   * component has no such script, as the client leaves what it last drew.
+   */
+  function piecesFor(c) {
+    const d = c.drawn, state = mouseState.get(c.id);
+    if (state === 'over') return d.over || d.load || [];
+    if (state === 'leave') return d.leave || d.over || d.load || [];
+    return d.load || [];
+  }
+
+  function drawPieces(c) {
+    const layer = drawnEls.get(c.id);
+    if (!layer) return;
+    layer.replaceChildren();
+    piecesFor(c).forEach((p, i) => {
+      const el = document.createElement('div');
+      el.className = 'ic-piece';
+      el.style.setProperty('left', p.x + 'px');
+      el.style.setProperty('top', p.y + 'px');
+      el.style.setProperty('width', Math.max(0, p.w) + 'px');
+      el.style.setProperty('height', Math.max(0, p.h) + 'px');
+      if (p.text != null) {
+        const canvas = document.createElement('canvas');
+        canvas.className = 'ic-text';
+        el.append(canvas);
+        const font = fonts.get(p.font) || fonts.get(DEFAULT_FONT);
+        if (font && font.img.complete) drawText(canvas, p, p.w, p.h, font);
+        else if (font) font.ready.then(() => drawText(canvas, p, p.w, p.h, font));
+      } else {
+        const lit = p.hoverSprite != null && hoveredPiece === `${c.id}:${i}`;
+        drawSprite(el, lit ? { ...p, sprite: p.hoverSprite } : p, p.w, p.h);
+      }
+      layer.append(el);
+    });
+  }
+
+  /**
+   * The pointer moved over the artboard: every component it is now inside goes to its
+   * mouse-over drawing and every one it left to its mouse-leave drawing, and a piece with a lit
+   * graphic of its own (the frame's close button) lights while the pointer is on it.
+   */
+  function hover(px, py) {
+    if (!doc) return;
+    let piece = null;
+    for (const c of doc.comps) {
+      if (!c.drawn || !c.abs || !visible(c)) continue;
+      const [ax, ay, aw, ah] = c.abs;
+      const inside = px >= ax && py >= ay && px < ax + aw && py < ay + ah;
+      const was = mouseState.get(c.id);
+      let redraw = false;
+      if (inside && was !== 'over') { mouseState.set(c.id, 'over'); redraw = true; }
+      else if (!inside && was === 'over') { mouseState.set(c.id, 'leave'); redraw = true; }
+      if (inside) {
+        piecesFor(c).forEach((p, i) => {
+          if (p.hoverSprite != null && px >= ax + p.x && py >= ay + p.y && px < ax + p.x + p.w && py < ay + p.y + p.h) piece = `${c.id}:${i}`;
+        });
+      }
+      if (redraw) drawPieces(c);
+    }
+    if (piece !== hoveredPiece) {
+      const before = hoveredPiece;
+      hoveredPiece = piece;
+      for (const key of [before, piece]) if (key) { const c = byId.get(Number(key.split(':')[0])); if (c) drawPieces(c); }
+    }
+  }
+
   function drawSprite(own, c, w, h) {
     const id = c.sprite == null ? -1 : c.sprite;
     const art = id >= 0 ? sprites.get(id) : null;
@@ -253,10 +335,11 @@ export function createCanvas(host, events) {
         img.draggable = false;
         inner.append(img);
       }
-    } else if (SPRITE_STYLES[id]) {
-      inner.style.setProperty('background', SPRITE_STYLES[id]);
-      if (SPRITE_BORDERS[id]) inner.style.setProperty('box-shadow', `inset 0 0 0 1px ${SPRITE_BORDERS[id]}`);
-      if (SPRITE_LABELS[id]) { inner.textContent = SPRITE_LABELS[id]; inner.classList.add('labelled'); }
+    } else if (SPRITE_STAND_INS[id]) {
+      const stand = SPRITE_STAND_INS[id];
+      inner.style.setProperty('background', stand.fill);
+      if (stand.border) inner.style.setProperty('box-shadow', `inset 0 0 0 1px ${stand.border}`);
+      if (stand.label) { inner.textContent = stand.label; inner.classList.add('labelled'); }
     } else {
       inner.classList.add('missing');
       if (w >= LABEL_MIN.W && h >= LABEL_MIN.H) inner.textContent = 'spr ' + id;
@@ -534,6 +617,7 @@ export function createCanvas(host, events) {
       if (e.target === host || host.contains(e.target)) {
         const [sx, sy] = local(e);
         host.classList.toggle('on-handle', onHandle(sx, sy));
+        hover(...toCanvas(sx, sy));
       }
       return;
     }
@@ -585,6 +669,8 @@ export function createCanvas(host, events) {
     else if (d.dx || d.dy) events.move && events.move([...selection], d.dx, d.dy);
     else render();
   });
+
+  host.addEventListener('mouseleave', () => { if (!drag) hover(-Infinity, -Infinity); });
 
   host.addEventListener('wheel', e => {
     e.preventDefault();

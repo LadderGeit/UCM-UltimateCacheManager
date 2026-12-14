@@ -8,6 +8,7 @@ import com.ucm.Settings;
 import com.ucm.render.CacheFont;
 import com.ucm.render.FontCatalogue;
 import com.ucm.render.Renderer;
+import com.ucm.render.ScriptDrawings;
 import com.ucm.render.SpriteSource;
 import com.ucm.toml.Clipboard;
 import com.ucm.toml.CompInfo;
@@ -17,6 +18,7 @@ import com.ucm.toml.Grouping;
 import com.ucm.toml.InterfaceLayers;
 import com.ucm.toml.Layers;
 import com.ucm.toml.Layout;
+import com.ucm.toml.Listeners;
 import com.ucm.toml.Naming;
 import com.ucm.toml.Reorder;
 import com.ucm.toml.Reparent;
@@ -394,6 +396,7 @@ final class Interfaces {
         }
         doc.put("comps", comps);
         doc.put("maxId", max);
+        doc.put("scriptEvents", Listeners.NAMES);
         return doc;
     }
 
@@ -440,7 +443,70 @@ final class Interfaces {
         m.put("clickMask", c.clickMask);
         m.put("actions", c.actions);
         m.put("hasCs2", session.hasSection(c.id, ".cs2"));
+        scripts(c, g, m);
         return m;
+    }
+
+    /**
+     * The hooks the artboard draws, by what the page calls each state: the drawing on load, under
+     * the mouse, and after the mouse leaves. The game runs them in that order.
+     */
+    private static final Map<String, String> DRAWN_STATES =
+            Map.of("on_load", "load", "on_mouse_over", "over", "on_mouse_leave", "leave");
+
+    /**
+     * A component's hooks as written, each with its script and, for one {@link ScriptDrawings}
+     * knows, what it is; and what the known ones draw at the component's current size.
+     */
+    private void scripts(CompInfo c, Layout.Geo g, Map<String, Object> m) {
+        TomlFile.Block block = session.doc().block(c.id);
+        Map<String, String> hooks =
+                block == null || c.cs1 ? Map.of() : Listeners.of(block.text, c.id);
+        List<Object> list = new ArrayList<>();
+        Map<String, Object> drawn = new LinkedHashMap<>();
+        for (Map.Entry<String, String> e : hooks.entrySet()) {
+            Map<String, Object> hook = new LinkedHashMap<>();
+            hook.put("event", e.getKey());
+            hook.put("text", e.getValue());
+            try {
+                Listeners.Hook h = Listeners.parse(e.getValue());
+                hook.put("script", h.script());
+                hook.put("label", ScriptDrawings.label(h.script()));
+                String state = DRAWN_STATES.get(e.getKey());
+                List<ScriptDrawings.Piece> pieces =
+                        state == null || g == null ? null : ScriptDrawings.draw(h, g.w, g.h);
+                if (pieces != null) drawn.put(state, pieces(pieces));
+            } catch (Listeners.Unreadable bad) {
+                hook.put("problem", bad.getMessage());
+            }
+            list.add(hook);
+        }
+        m.put("scripts", list);
+        m.put("drawn", drawn.isEmpty() ? null : drawn);
+    }
+
+    private static List<Object> pieces(List<ScriptDrawings.Piece> pieces) {
+        List<Object> out = new ArrayList<>();
+        for (ScriptDrawings.Piece p : pieces) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("x", p.x());
+            m.put("y", p.y());
+            m.put("w", p.w());
+            m.put("h", p.h());
+            m.put("sprite", p.sprite());
+            m.put("tiling", p.tiling());
+            m.put("hoverSprite", p.hoverSprite());
+            if (p.text() != null) {
+                m.put("text", p.text());
+                m.put("font", p.font());
+                m.put("color", TomlFile.signedToHex(p.colour()));
+                m.put("shadowed", p.shadowed());
+                m.put("ax", "Center");
+                m.put("ay", "Center");
+            }
+            out.add(m);
+        }
+        return out;
     }
 
     /** Only a literal size counts: Stretch and Percent have nothing here to measure against. */
@@ -503,6 +569,7 @@ final class Interfaces {
             case "renumber" -> renumber(s, p, out);
             case "duplicate" -> duplicate(s, p, out);
             case "paste" -> paste(s, p, out);
+            case "script" -> script(s, p, out);
             default -> throw new Engine.Refused("Unknown edit: " + op);
         }
         if (out.changed) version++;
@@ -581,6 +648,39 @@ final class Interfaces {
             if (!s.hasSection(target, suffix)) continue;
             out.changed |= s.changed(target, suffix, key, raw);
         }
+    }
+
+    /**
+     * Sets one of a component's hooks ({@code on_load = "93(id)"}), or takes it out when the text
+     * is empty. A hook the server's encoder could not read is refused here, before it is saved.
+     */
+    private void script(EditSession s, Map<String, Object> p, Out out) {
+        int id = num(p, "id", -1);
+        String event = Json.str(p, "event"), text = Json.str(p, "text");
+        if (event == null || !Listeners.NAMES.contains(event))
+            throw new Engine.Refused("No such script event: " + event);
+        if (!s.hasSection(id, Listeners.SECTION))
+            throw new Engine.Refused("#" + id + " is an old-style component, which has no scripts");
+        String now = s.raw(id, Listeners.SECTION, event);
+        String wanted = text == null ? "" : text.trim();
+        if (wanted.isEmpty()) {
+            if (now == null) return;
+            s.snapshot();
+            out.changed |= s.remove(id, Listeners.SECTION, event) == EditSession.Result.CHANGED;
+            out.say("Took " + event + " off #" + id, false);
+            return;
+        }
+        try {
+            Listeners.parse(wanted);
+        } catch (Listeners.Unreadable e) {
+            throw new Engine.Refused(
+                    "The server could not read that: "
+                            + e.getMessage()
+                            + ". Write a script number and its arguments, like 93(id)");
+        }
+        if (now != null && TomlFile.stringValue(now).equals(wanted)) return;
+        s.snapshot();
+        out.changed |= s.changed(id, Listeners.SECTION, event, quote(wanted));
     }
 
     /**
@@ -1507,22 +1607,6 @@ final class Interfaces {
 
     /** The inside of a TOML basic string, with its escapes undone. */
     static String unescape(String s) {
-        if (s.indexOf('\\') < 0) return s;
-        StringBuilder out = new StringBuilder(s.length());
-        for (int i = 0; i < s.length(); i++) {
-            char ch = s.charAt(i);
-            if (ch != '\\' || i + 1 >= s.length()) {
-                out.append(ch);
-                continue;
-            }
-            char next = s.charAt(++i);
-            switch (next) {
-                case 'n' -> out.append('\n');
-                case 't' -> out.append('\t');
-                case '"', '\\' -> out.append(next);
-                default -> out.append('\\').append(next);
-            }
-        }
-        return out.toString();
+        return TomlFile.unescape(s);
     }
 }

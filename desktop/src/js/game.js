@@ -117,6 +117,24 @@ export const angleRaw = deg => Math.round((((deg % CIRCLE) + CIRCLE) % CIRCLE) /
 /** The font text falls back to: p12_full. */
 export const DEFAULT_FONT = 495;
 
+/**
+ * Stand-ins for the frame sprites the old Ascenda widgets used, drawn in the Interface Editor
+ * when the cache has no artwork for them: a fill colour, and for some an inner border or a label.
+ * Carried over from the Ascenda Interface Editor, comments and all.
+ */
+export const SPRITE_STAND_INS = {
+  4546: { fill: '#3d342a' },                    // main window background
+  4547: { fill: '#4a3d2c' },                    // corner decorations
+  4548: { fill: '#6b5636' },                    // horizontal divider
+  4549: { fill: '#6b5636' },                    // vertical divider
+  4550: { fill: '#45392a' },                    // panel inner background
+  4570: { fill: '#41352a' },                    // left panel background
+  4571: { fill: '#2c251b' },                    // panel border (outer)
+  4572: { fill: '#332b20' },                    // panel border (inner)
+  4518: { fill: '#5b1f1f', label: '✕' },        // close button
+  1120: { fill: '#3a3128', border: '#241f19' }, // item slot
+};
+
 /** Writes one opaque-or-clear rgb into an RGBA buffer at pixel [i]. */
 export function putRgba(px, i, rgb, alpha) {
   const o = i * RGBA;

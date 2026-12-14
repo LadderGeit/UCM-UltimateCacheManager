@@ -207,6 +207,17 @@ public final class EditSession {
         return Result.CHANGED;
     }
 
+    /** Takes a key's line out of a section; UNCHANGED when it was not there. */
+    public Result remove(int id, String suffix, String key) {
+        TomlFile.Block b = doc.block(id);
+        if (b == null || !TomlFile.hasSection(b.text, id, suffix)) return Result.MISSING;
+        String before = b.text;
+        b.text = TomlFile.removeRaw(b.text, id, suffix, key);
+        if (b.text.equals(before)) return Result.UNCHANGED;
+        dirty = true;
+        return Result.CHANGED;
+    }
+
     /** Convenience for the common case: did anything actually change? */
     public boolean changed(int id, String suffix, String key, String rawValue) {
         return set(id, suffix, key, rawValue) == Result.CHANGED;

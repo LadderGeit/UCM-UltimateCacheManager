@@ -52,6 +52,15 @@ const P = {
   'align-top': '<path d="M3.5 4h17"/><rect x="6" y="7" width="4" height="11" rx="1"/><rect x="14" y="7" width="4" height="7" rx="1"/>',
   'align-vcenter': '<path d="M3.5 12h17"/><rect x="6" y="5.5" width="4" height="13" rx="1"/><rect x="14" y="8" width="4" height="8" rx="1"/>',
   'align-bottom': '<path d="M3.5 20h17"/><rect x="6" y="6" width="4" height="11" rx="1"/><rect x="14" y="10" width="4" height="7" rx="1"/>',
+  // where a text component's words sit in its box
+  'text-left': '<path d="M4 6h16M4 10h10M4 14h16M4 18h10"/>',
+  'text-center': '<path d="M4 6h16M7 10h10M4 14h16M7 18h10"/>',
+  'text-right': '<path d="M4 6h16M10 10h10M4 14h16M10 18h10"/>',
+  'text-top': '<rect x="3.5" y="3.5" width="17" height="17" rx="2"/><path d="M7.5 8h9M7.5 11.5h6"/>',
+  'text-middle': '<rect x="3.5" y="3.5" width="17" height="17" rx="2"/><path d="M7.5 10.25h9M7.5 13.75h6"/>',
+  'text-bottom': '<rect x="3.5" y="3.5" width="17" height="17" rx="2"/><path d="M7.5 12.5h9M7.5 16h6"/>',
+  // a component's scripts
+  code: '<path d="m8.5 7.5-4.5 4.5 4.5 4.5M15.5 7.5l4.5 4.5-4.5 4.5M13.5 5l-3 14"/>',
   // the item manager
   grid: '<path d="M3.5 8.5h17M3.5 15.5h17M8.5 3.5v17M15.5 3.5v17"/><rect x="3.5" y="3.5" width="17" height="17" rx="2"/>',
   menu: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 8.5h16M8 12.5h8M8 16h6"/>',

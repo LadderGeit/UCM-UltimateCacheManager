@@ -35,8 +35,14 @@ public final class Layout {
     /** An alignment mode ending in this is in sixteen-thousandths of the parent (THS). */
     private static final String THS_SUFFIX = "Ths";
 
-    /** The container a root with no fixed size is previewed in, as the web editor does. */
-    private static final int DEFAULT_PREVIEW_W = 512, DEFAULT_PREVIEW_H = 300;
+    /**
+     * The fixed-mode game screen, which is where a main-screen interface opens. A root with no
+     * fixed size is previewed in it, and a new interface starts at it. This was 512x300, a number
+     * carried over from the web editor that matches nothing in the client, and an interface built
+     * for the real screen (the Well of Goodwill, 512x334) hung 34 pixels off the bottom of the
+     * artboard.
+     */
+    public static final int SCREEN_W = 512, SCREEN_H = 334;
 
     /** A canvas sized to its components keeps this margin and is never smaller than this. */
     private static final int CANVAS_MARGIN = 8, MIN_CANVAS_W = 120, MIN_CANVAS_H = 80;
@@ -295,13 +301,13 @@ public final class Layout {
             }
             // Whatever the caller is previewing at fills in for the container,
             // per axis, so a root fixed in one direction keeps that number.
-            int w = ownW ? r.w : usable(overrideW, DEFAULT_PREVIEW_W);
-            int h = ownH ? r.h : usable(overrideH, DEFAULT_PREVIEW_H);
+            int w = ownW ? r.w : usable(overrideW, SCREEN_W);
+            int h = ownH ? r.h : usable(overrideH, SCREEN_H);
             // fromRoot stays true unless a preview size actually supplied one
-            // of the numbers. With no override this is the JS behaviour exactly
-            // - 512x300, still reported as the root's - which the fixture
-            // oracle pins; it only becomes a preview frame once someone has
-            // chosen a size, and then the artboard is drawn as one.
+            // of the numbers: with no override the default size is still
+            // reported as the root's, which the fixture oracle pins. It only
+            // becomes a preview frame once someone has chosen a size, and then
+            // the artboard is drawn as one.
             boolean previewed =
                     (!ownW && overrideW != null && overrideW > 0)
                             || (!ownH && overrideH != null && overrideH > 0);

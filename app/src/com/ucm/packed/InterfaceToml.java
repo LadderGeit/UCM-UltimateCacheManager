@@ -1,6 +1,7 @@
 package com.ucm.packed;
 
 import com.ucm.cache.CacheBytes;
+import com.ucm.toml.Listeners;
 
 import net.runelite.cache.definitions.InterfaceDefinition;
 import net.runelite.cache.definitions.loaders.InterfaceLoader;
@@ -13,8 +14,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * Interfaces as TOML, both ways, in the layout a server's {@code customs/interfaces} takes (its
@@ -91,26 +90,9 @@ public final class InterfaceToml {
         }
     }
 
-    private static final List<String> LISTENERS =
-            List.of(
-                    "on_load",
-                    "on_mouse_over",
-                    "on_mouse_leave",
-                    "on_target_leave",
-                    "on_target_enter",
-                    "on_var_transmit",
-                    "on_inv_transmit",
-                    "on_stat_transmit",
-                    "on_timer",
-                    "on_op",
-                    "on_mouse_repeat",
-                    "on_click",
-                    "on_click_repeat",
-                    "on_release",
-                    "on_hold",
-                    "on_drag",
-                    "on_drag_complete",
-                    "on_scroll_wheel");
+    /** The hooks, in the order the format writes them (the same list the editor shows). */
+    private static final List<String> LISTENERS = Listeners.NAMES;
+
     private static final List<String> TRIGGERS =
             List.of("var_transmit_triggers", "inv_transmit_triggers", "stat_transmit_triggers");
     private static final List<String> POSITION_MODES =
@@ -340,31 +322,23 @@ public final class InterfaceToml {
         return out.toByteArray();
     }
 
-    private static final Pattern HOOK = Pattern.compile("^\\s*(\\d+)\\s*\\((.*)\\)\\s*$");
-
     /**
      * "44(id, 832)": the script, then its arguments: id, interface:component, a number, or "text".
      */
     private static List<Object> listener(String text) {
-        Matcher m = HOOK.matcher(text);
-        if (!m.find()) throw new Refused("can't read the hook \"" + text + "\"");
+        Listeners.Hook hook;
+        try {
+            hook = Listeners.parse(text);
+        } catch (Listeners.Unreadable e) {
+            throw new Refused(e.getMessage());
+        }
         List<Object> args = new ArrayList<>();
-        args.add(Integer.parseInt(m.group(1)));
-        String inner = m.group(2).trim();
-        if (!inner.isEmpty()) {
-            for (String raw : inner.split(",")) {
-                String arg = raw.trim();
-                if (arg.equals("id")) args.add(EVENT_COM);
-                else if (arg.matches("-?\\d+")) args.add(Integer.parseInt(arg));
-                else if (arg.matches("\\d+:\\d+")) {
-                    String[] p = arg.split(":");
-                    args.add(component(Integer.parseInt(p[0]), Integer.parseInt(p[1])));
-                } else if (arg.length() >= 2 && arg.startsWith("\"") && arg.endsWith("\""))
-                    args.add(arg.substring(1, arg.length() - 1));
-                else
-                    throw new Refused(
-                            "can't read the argument \"" + arg + "\" of \"" + text + "\"");
-            }
+        args.add(hook.script());
+        for (Listeners.Arg arg : hook.args()) {
+            if (arg instanceof Listeners.Num n) args.add(n.value());
+            else if (arg instanceof Listeners.Comp c) args.add(component(c.iface(), c.component()));
+            else if (arg instanceof Listeners.Text t) args.add(t.value());
+            else args.add(EVENT_COM);
         }
         return args;
     }

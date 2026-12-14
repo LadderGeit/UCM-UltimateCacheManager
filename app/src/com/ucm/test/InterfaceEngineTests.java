@@ -1,6 +1,9 @@
 package com.ucm.test;
 
 import com.ucm.engine.Json;
+import com.ucm.render.ScriptDrawings;
+import com.ucm.toml.Layout;
+import com.ucm.toml.Listeners;
 import com.ucm.toml.WidgetTemplates;
 
 import java.io.BufferedReader;
@@ -11,6 +14,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -143,8 +147,8 @@ public final class InterfaceEngineTests {
                 String.valueOf(doc.get("note")).contains("creates a patch"));
         check(
                 "the root layer sizes the artboard",
-                num(Json.obj(doc, "canvas"), "w") == 512
-                        && num(Json.obj(doc, "canvas"), "h") == 300);
+                num(Json.obj(doc, "canvas"), "w") == Layout.SCREEN_W
+                        && num(Json.obj(doc, "canvas"), "h") == Layout.SCREEN_H);
 
         Map<String, Object> r = edit(from, to, doc, Map.of("op", "add", "kind", "rectangle"));
         doc = Json.obj(r, "document");
@@ -468,7 +472,7 @@ public final class InterfaceEngineTests {
                         "document");
         same(
                 "align bottom puts it on the bottom edge",
-                300L,
+                (long) Layout.SCREEN_H,
                 num(abs(doc, moved).get(1)) + num(abs(doc, moved).get(3)));
 
         String stockText = Files.readString(toml.resolve("0_jagex/interface/100.toml"));
@@ -534,6 +538,8 @@ public final class InterfaceEngineTests {
                                 .contains("Close button")
                         && "103.toml".equals(Json.str(Json.obj(copied, "document"), "name")));
 
+        scripts(from, to, Json.obj(copied, "document"));
+
         st = result(ask(from, to, "iface.state", Map.of()));
         check(
                 "custom now lists what was made",
@@ -547,6 +553,130 @@ public final class InterfaceEngineTests {
                                 .allMatch(f ->
                                         Boolean.FALSE.equals(
                                                 ((Map<String, Object>) f).get("available"))));
+    }
+
+    /**
+     * Script hooks: what the game's own scripts draw shows on the artboard, a hook the server could
+     * not read is refused, and an emptied one is taken out.
+     */
+    @SuppressWarnings("unchecked")
+    private static void scripts(BufferedReader from, BufferedWriter to, Map<String, Object> doc)
+            throws Exception {
+        int root = 0;
+        List<Object> box = abs(doc, root);
+        int w = (int) num(box.get(2)), h = (int) num(box.get(3));
+        check(
+                "every hook the format has is offered",
+                Json.list(doc, "scriptEvents").size() == Listeners.NAMES.size());
+
+        doc = Json.obj(edit(from, to, doc, hook(root, "on_load", "93(id)")), "document");
+        Map<String, Object> c = comp(doc, root);
+        Map<String, Object> first = (Map<String, Object>) Json.list(c, "scripts").get(0);
+        same("a hook is listed as written", "93(id)", first.get("text"));
+        same("with what its script is", "stone button", first.get("label"));
+        List<Object> load = Json.list(Json.obj(c, "drawn"), "load");
+        same("a stone button is a middle, four corners and four edges", 9, load.size());
+        Map<String, Object> middle = (Map<String, Object>) load.get(0);
+        same(
+                "its middle is sprite 297, one pixel in all round",
+                List.of(297L, 1L, 1L, (long) w - 2, (long) h - 2),
+                List.of(
+                        num(middle, "sprite"),
+                        num(middle, "x"),
+                        num(middle, "y"),
+                        num(middle, "w"),
+                        num(middle, "h")));
+        Map<String, Object> topRight = (Map<String, Object>) load.get(2);
+        same(
+                "and its top right corner sits in the corner",
+                List.of(914L, (long) w - 9, 0L),
+                List.of(num(topRight, "sprite"), num(topRight, "x"), num(topRight, "y")));
+
+        doc = Json.obj(edit(from, to, doc, hook(root, "on_mouse_over", "772(id)")), "document");
+        Map<String, Object> over =
+                (Map<String, Object>) Json.list(Json.obj(comp(doc, root), "drawn"), "over").get(0);
+        same("the mouse-over script draws the darker stone", 897L, num(over, "sprite"));
+
+        Map<String, Object> bad =
+                ask(
+                        from,
+                        to,
+                        "iface.edit",
+                        Map.of(
+                                "version",
+                                num(doc, "version"),
+                                "op",
+                                "script",
+                                "id",
+                                root,
+                                "event",
+                                "on_timer",
+                                "text",
+                                "93(id"));
+        check(
+                "a hook the server could not read is refused",
+                String.valueOf(bad.get("error")).contains("could not read"));
+
+        doc =
+                Json.obj(
+                        edit(from, to, doc, hook(root, "on_load", "227(id, \"Well of Goodwill\")")),
+                        "document");
+        load = Json.list(Json.obj(comp(doc, root), "drawn"), "load");
+        Map<String, Object> title = (Map<String, Object>) load.get(1);
+        same(
+                "the window frame's title is the hook's text, in orange",
+                List.of("Well of Goodwill", "FF981F"),
+                Arrays.asList(title.get("text"), title.get("color")));
+        Map<String, Object> close = (Map<String, Object>) load.get(load.size() - 1);
+        same(
+                "and its close button sits 3 in from the right, lit under the mouse",
+                List.of(535L, 536L, (long) w - 26 - 3, 6L),
+                List.of(
+                        num(close, "sprite"),
+                        num(close, "hoverSprite"),
+                        num(close, "x"),
+                        num(close, "y")));
+
+        doc = Json.obj(edit(from, to, doc, hook(root, "on_timer", "714(id)")), "document");
+        Map<String, Object> timer =
+                (Map<String, Object>)
+                        Json.list(comp(doc, root), "scripts").stream()
+                                .filter(s ->
+                                        "on_timer".equals(((Map<String, Object>) s).get("event")))
+                                .findFirst()
+                                .orElse(Map.of());
+        check(
+                "a script UCM does not know is listed, unnamed and undrawn",
+                num(timer, "script") == 714
+                        && timer.get("label") == null
+                        && Json.obj(comp(doc, root), "drawn").size() == 2);
+
+        doc = Json.obj(edit(from, to, doc, hook(root, "on_mouse_over", "")), "document");
+        check(
+                "emptying a hook takes it out",
+                Json.obj(comp(doc, root), "drawn").get("over") == null
+                        && Json.list(comp(doc, root), "scripts").size() == 2);
+        doc = result(ask(from, to, "iface.undo", Map.of()));
+        check("and undo puts it back", Json.obj(comp(doc, root), "drawn").get("over") != null);
+
+        String dump =
+                "[4]\nx = 0\n\n[4.cs2]\non_load = '227(id, \"Tournament Supplies\")'\n"
+                        + "on_mouse_over = \"44(id, 1107:3, \\\"x\\\")\"\n";
+        Map<String, String> read = Listeners.of(dump, 4);
+        same(
+                "a TOML cache's literal strings and a server's escaped ones both read",
+                List.of("227(id, \"Tournament Supplies\")", "44(id, 1107:3, \"x\")"),
+                List.of(read.get("on_load"), read.get("on_mouse_over")));
+        Listeners.Hook frame = Listeners.parse(read.get("on_load"));
+        List<ScriptDrawings.Piece> small = ScriptDrawings.draw(frame, 100, 80);
+        same(
+                "the frame's side edges are 60 short of the box and start 15 outside it",
+                List.of(-15, 30, 36, 20),
+                List.of(small.get(6).x(), small.get(6).y(), small.get(6).w(), small.get(6).h()));
+    }
+
+    private static Map<String, Object> hook(int id, String event, String text) {
+        return Map.of("op", "script", "id", id, "event", event, "text", text);
     }
 
     @SuppressWarnings("unchecked")

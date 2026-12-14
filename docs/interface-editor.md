@@ -42,6 +42,39 @@ whatever container the client opens them into. `#0` being first still matters
 there — it is drawn first, which is how a header sprite stays pinned while the
 rest scrolls.
 
+**Scripts.** A cs2 component can name client scripts for the game to run:
+`on_load = "93(id)"` when the interface opens, `on_mouse_over` and
+`on_mouse_leave` as the pointer comes and goes, and fifteen more. Many of the
+game's looks are made this way rather than stored: the steel window frame
+(`227(id, "Title")`) and the stone buttons (`93(id)`, lit by `772(id)` and put
+back by `97(id)`) are empty layers in the file, and the script draws into them
+at runtime. The **Scripts** card, between Properties and Layers, lists the
+selected component's scripts, editable as written; emptying one takes it out,
+and a hook the server could not read (a missing bracket, a text argument with a
+comma in it) is refused before it is saved. A button's label is a separate text
+component drawn over the button, and clicking the button on the artboard picks
+the label, which has no scripts; for a component with none of its own, the card
+lists the scripted components under it, nearest first, each a click away. The
+artboard draws the scripts it knows, ported from the game's
+own (`ScriptDrawings.java`): the frame with its title and close button, and the
+stone button in each of its three looks, switching as the pointer passes over
+it as in game. Any other script runs only in game, and the panel says so. Note
+that 97 restores a lighter stone than 93 draws, so in game a button looks
+different once the pointer has been over it; the game's own interfaces pair
+them the same way.
+
+**The panel.** A text component's alignment inside its box is the second row
+of icons under Transform, below the buttons that align components to each
+other. The click mask opens as a list of the clicks it can allow, each ticked
+on or off; bits the editor does not name are kept as they are.
+
+**Artboard size.** A root layer with a fixed size of its own sets the artboard.
+One set to stretch (as most custom interfaces are, the Well of Goodwill among
+them) is shown at the fixed-mode game screen, 512 x 334, which is where a
+main-screen interface opens; **Preview size…** picks another. A new interface
+starts at that size too. Both used to be 512 x 300, a number that matched
+nothing in the client.
+
 **Two dialects.** Older Jagex widgets use the legacy (cs1) format — the editor
 labels those kinds `Layer1`, `Sprite1`, `DynText`, `Rect1` — and newer ones the
 modern (cs2) format. The editor reads and writes both.
