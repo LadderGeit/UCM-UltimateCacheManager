@@ -872,7 +872,7 @@ export function mount(root) {
         if (n !== undefined) edit({ op: 'anim', anim: key, value: n }).then(() => { if (playing === key) play(key); });
       }, { focus: 'an:' + key, numeric: true }), playBtn,
       isOwn ? resetButton(`${label.toLowerCase()} animation`, () => edit({ op: 'anim', anim: key, value: null })) : null),
-      isOwn ? 'Set in its file' : 'The game npc\'s, until changed', !isOwn);
+      !isOwn ? 'The game npc\'s, until changed' : typeof set[key] === 'string' ? `Set in its file as ${set[key]}` : 'Set in its file', !isOwn);
     });
     return card('wave', 'Animations', 'sequence ids', ...rows);
   }

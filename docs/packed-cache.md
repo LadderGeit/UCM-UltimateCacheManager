@@ -76,7 +76,9 @@ containers of indexes 0, 1, 2 and 13. The decoding is RuneLite's cache library
   kill at the wiki's rate and as the server rolls it at a drop rate you set
   (`drops/ServerDropRates`, a port of the server's own maths: drops of 1/256 or
   rarer boosted by the drop rate, the common ones sharing out the rest of each
-  main roll, a once-rolled shared table counting as what it holds), and why the
+  main roll, a once-rolled shared table counting as what it holds; a mystery box's
+  table, a casket naming its boxes in `items`, always at 1x, as the server never
+  boosts a box), and why the
   server skips it if it does (an item name the cache does not know, an `obj` and
   `id` naming different items, a note an item lacks, a `when` condition, a clue
   tier with no casket). Rates, amounts, noted, notes and "on kill" are edited in
@@ -160,7 +162,9 @@ containers of indexes 0, 1, 2 and 13. The decoding is RuneLite's cache library
   built the way the server builds it, from the server's two caches: the look from
   `.data/cache/client` and the levels, bonuses (params by `param.sym` name),
   examine, hunt and wander range from `.data/cache/game`, which holds what only
-  the server reads. Attacks, immunities and attributes come from `data/combat`: a
+  the server reads. Its animations can be sequence ids or `seq.sym` names; a name
+  stays in the file until that animation is changed here, and one `seq.sym` does not
+  have is reported, with the game npc's animation shown. Attacks, immunities and attributes come from `data/combat`: a
   copy fights as its game npc until its file gives its own `combat`, `immunities`
   or `attributes`, and the first change to one copies the game npc's entry into
   the file. Saving writes only the changed fields, in place (`JsonText.set` and

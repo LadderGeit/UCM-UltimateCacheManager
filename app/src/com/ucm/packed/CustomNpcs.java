@@ -208,14 +208,15 @@ public final class CustomNpcs {
     // --- names ---------------------------------------------------------------------------------
 
     /**
-     * The names the server resolves: npcs (npc.sym and customs/npcs' symbols) and params
-     * (param.sym).
+     * The names the server resolves: npcs (npc.sym and customs/npcs' symbols), params (param.sym)
+     * and animations (seq.sym).
      */
     public static final class Symbols {
         public final Map<String, Integer> npcs = new HashMap<>();
         public final Map<Integer, String> npcNames = new HashMap<>();
         public final Map<String, Integer> params = new HashMap<>();
         public final Map<Integer, String> paramNames = new HashMap<>();
+        public final Map<String, Integer> seqs = new HashMap<>();
 
         /** The game's own npc names, which a custom npc's symbol may not take. */
         public final Set<String> gameNpcs = new HashSet<>();
@@ -225,6 +226,7 @@ public final class CustomNpcs {
             if (symbolsDir != null) {
                 readSym(symbolsDir.resolve("npc.sym"), s.npcs);
                 readSym(symbolsDir.resolve("param.sym"), s.params);
+                readSym(symbolsDir.resolve("seq.sym"), s.seqs);
             }
             s.gameNpcs.addAll(s.npcs.keySet());
             if (folder != null) {
@@ -261,6 +263,12 @@ public final class CustomNpcs {
             } catch (NumberFormatException e) {
                 return params.get(key);
             }
+        }
+
+        /** An animation as the file gives it, a sequence id or its name, or null when unknown. */
+        public Integer seq(Object v) {
+            if (v instanceof Number n) return n.intValue();
+            return v instanceof String name ? seqs.get(name) : null;
         }
     }
 
@@ -445,7 +453,11 @@ public final class CustomNpcs {
                                     + anim
                                     + "\": they are stand, walk, attack, defend, death");
                 }
-                range(intOf(e.getValue(), "animation"), 0, CacheBytes.U16_MAX, anim + " animation");
+                Integer seq = symbols.seq(e.getValue());
+                if (seq == null)
+                    throw new Refused(
+                            "Unknown " + anim + " animation \"" + e.getValue() + "\" (not in seq.sym)");
+                range(seq, 0, CacheBytes.U16_MAX, anim + " animation");
             }
         }
         for (String key : List.of("huntRange", "wanderRange"))
@@ -526,7 +538,8 @@ public final class CustomNpcs {
                     replaced.put(code, CacheBytes.u16Bytes(((Number) e.getValue()).intValue()));
             }
         }
-        Map<Integer, Object> params = new LinkedHashMap<>();
+        // A HashMap as in the server's CustomNpcs.kt: new params are written in its order.
+        Map<Integer, Object> params = new HashMap<>();
         if (fields.get("params") instanceof Map<?, ?> given) {
             for (Map.Entry<?, ?> e : given.entrySet()) {
                 Integer key = symbols.param(String.valueOf(e.getKey()));
@@ -540,7 +553,9 @@ public final class CustomNpcs {
         }
         if (fields.get("anims") instanceof Map<?, ?> anims) {
             for (Map.Entry<?, ?> e : anims.entrySet()) {
-                int seq = ((Number) e.getValue()).intValue();
+                // A name nothing has keeps the game npc's animation, and problem() says which it is.
+                Integer seq = symbols.seq(e.getValue());
+                if (seq == null) continue;
                 switch (String.valueOf(e.getKey())) {
                     case "stand" -> replaced.put(Opcode.STAND_ANIM, CacheBytes.u16Bytes(seq));
                     case "walk" -> {

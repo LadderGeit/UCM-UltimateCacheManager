@@ -1,3 +1,8 @@
+0.8.5:
+- Text in the Interface Editor now wraps over several lines
+- Fixed custom npcs that give their animations by name not opening in the NPC Manager
+- Mystery boxes in the Drop Table Editor now always show and simulate their own rates, without the server's drop rate boost
+
 0.8.4:
 - Added .cs2 script drawing to the Interface Editor: the window frame (with its title and close button) and the stone buttons now show on the artboard: on_load, on_mouse_over, on_mouse_leave, ...
 - Added a Scripts card to the Interface Editor: View and edit a component's scripts, and selecting a button's label shows the scripts of the button underneath it
@@ -5,8 +10,3 @@
 - The click mask is now a list of clicks you tick on or off, instead of a number to work out
 - New interfaces and ones that stretch to fit the screen are now shown at 512 x 334, the size of the game screen.
 - Added a tooltip explaining Line height
-
-0.8.3:
-- Added "Add minimap icon" to the World Editor: right-click a tile and pick an icon by its picture
-- Added "Duplicate icon" to the World Editor: right-click a minimap icon to copy it
-- Fixed saving after moving or deleting an object that object-additions.txt adds (such as the home teleport portal): UCM now updates or removes its line instead of refusing the save

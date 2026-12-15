@@ -352,6 +352,7 @@ final class ServerDrops {
         doc.put("canUndo", !undo.isEmpty());
         doc.put("canRedo", !redo.isEmpty());
         doc.put("boost", boost());
+        doc.put("box", isBox());
         Object rolls = current.rolls();
         doc.put("rolls", rolls == null ? null : String.valueOf(rolls));
 
@@ -409,11 +410,11 @@ final class ServerDrops {
                                 math.get(Section.TERTIARY),
                                 rollsAvg,
                                 shared,
-                                boost());
+                                tableBoost());
 
         // A simulation shows only beside the table and drop rate it rolled.
         ServerDropRates.Chances sm =
-                sim != null && simVersion == version && simBoost == boost() && !shared_
+                sim != null && simVersion == version && simBoost == tableBoost() && !shared_
                         ? sim
                         : null;
         doc.put("sim", sm == null ? null : Map.of("opens", simOpens, "boost", simBoost));
@@ -580,11 +581,11 @@ final class ServerDrops {
                         rolls[0],
                         rolls[1],
                         sharedTables(),
-                        boost(),
+                        tableBoost(),
                         n,
                         new java.util.Random());
         simOpens = n;
-        simBoost = boost();
+        simBoost = tableBoost();
         simVersion = version;
         return document();
     }
@@ -1272,6 +1273,25 @@ final class ServerDrops {
 
     private static double boost() {
         return com.ucm.Prefs.editor(EDITOR_ID).getDouble("serverDropRate", 1);
+    }
+
+    /**
+     * The drop rate the open table is rolled at: a mystery box's is always 1, as the server never
+     * boosts a box (Kronos-Ascenda's MysteryBoxes.BOX_RATE, docs/mystery-boxes.md); any other
+     * table's is the one set above its columns.
+     */
+    private double tableBoost() {
+        return isBox() ? 1 : boost();
+    }
+
+    /**
+     * Whether the open table is a mystery box's: a casket table naming its boxes in an "items"
+     * list, which is how the server finds them (DropTables.boxTables).
+     */
+    private boolean isBox() {
+        return current != null
+                && current.kind().equals("casket")
+                && current.top().get("items") instanceof List<?>;
     }
 
     synchronized Map<String, Object> setBoost(Map<String, Object> p) throws IOException {

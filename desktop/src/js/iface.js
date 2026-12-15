@@ -513,7 +513,7 @@ export function mount(root) {
           row('Shadow', check(c.shadowed, on => write(c, '.cs2.Text', 'shadowed', { bool: on }, true), 'shadow')),
           row('Line height', numField(c.lineHeight, v => write(c, '.cs2.Text', 'line_height', { int: v }), { focus: 'lh' }),
             'Pixels from one line of text to the next, when the text runs to more than one line: a <br>, or words '
-            + 'wrapping at the box\'s width. 0 uses the font\'s own height. The artboard draws a single line, so this only shows in game.'));
+            + 'wrapping at the box\'s width. 0 uses the font\'s own spacing. A box shorter than two lines keeps the text on one.'));
         break;
       case 'DynText':
         rows.push(row('Font', fontChoice(c, '.cs1.DynamicText')),

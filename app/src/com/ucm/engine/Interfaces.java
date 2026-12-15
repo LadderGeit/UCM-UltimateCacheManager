@@ -1580,6 +1580,7 @@ final class Interfaces {
             g.dispose();
             m.put("available", true);
             m.put("height", font.height());
+            m.put("ascent", font.ascent());
             m.put("advance", toList(advance));
             m.put("offsetX", toList(offX));
             m.put("offsetY", toList(offY));

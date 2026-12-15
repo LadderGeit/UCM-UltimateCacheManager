@@ -68,10 +68,17 @@ public final class CacheFont {
     /** Tallest ink in the font, for centring a line vertically. */
     private final int height;
 
+    /**
+     * How far apart the client sets lines when a text has a line height of 0: the font's ascent,
+     * from its metrics. Until those are read, the cell height.
+     */
+    private int ascent;
+
     private CacheFont(int id, Path[] spriteDirs, int height) {
         this.id = id;
         this.spriteDirs = spriteDirs;
         this.height = height;
+        this.ascent = height;
     }
 
     /** The name a person would call this font. */
@@ -96,6 +103,10 @@ public final class CacheFont {
 
     public int height() {
         return height;
+    }
+
+    public int ascent() {
+        return ascent;
     }
 
     /** Cached per cache and font, because a font is read once and used a lot. */
@@ -186,6 +197,11 @@ public final class CacheFont {
                 byte[] table = files[0];
                 for (int c = 0; c < CHARACTERS && c < table.length; c++) {
                     advance[c] = Byte.toUnsignedInt(table[c]);
+                }
+                if (table.length == CHARACTERS + 1) {
+                    // The plain layout ends with the ascent. A kerned font's table runs on and
+                    // keeps its line spacing elsewhere: that one keeps the cell height.
+                    ascent = Byte.toUnsignedInt(table[CHARACTERS]);
                 }
                 return true;
             } catch (IOException | RuntimeException e) {

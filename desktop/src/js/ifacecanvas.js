@@ -40,9 +40,9 @@ const isLayer = k => k === 'Layer' || k === 'Layer1';
 const TAG = /<(\/?)(col|shad|u|br)(?:=([0-9a-fA-F]{1,6}))?>/gi;
 
 /** A label's coloured runs and its shadow, as Renderer.parseRuns reads them. */
-export function runs(raw, base, shadow) {
+export function runs(raw, base, shadow, start = base) {
   const out = [];
-  let cur = base, last = 0, m;
+  let cur = start, last = 0, m;
   TAG.lastIndex = 0;
   while ((m = TAG.exec(raw))) {
     if (m.index > last) out.push({ text: raw.slice(last, m.index), colour: cur });
@@ -52,7 +52,55 @@ export function runs(raw, base, shadow) {
     last = m.index + m[0].length;
   }
   if (last < raw.length) out.push({ text: raw.slice(last), colour: cur });
-  return { runs: out.filter(r => r.text), shadow };
+  return { runs: out.filter(r => r.text), shadow, colour: cur };
+}
+
+/**
+ * [raw] cut into the lines the client draws, tags kept: at each <br>, and where a word would run
+ * past [width] (at its space, which is dropped, or after a hyphen). A word wider than the box
+ * stays whole on its line. A null [width] wraps only at <br>.
+ */
+export function lines(raw, font, width) {
+  const out = [];
+  let start = 0, run = 0, breakAt = -1, breakRun = 0, dropSpace = 0;
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    if (ch === '<') {
+      const end = raw.indexOf('>', i);
+      if (end !== -1) {
+        const tag = raw.slice(i + 1, end).toLowerCase();
+        if (tag === 'br') {
+          out.push(raw.slice(start, i));
+          start = end + 1;
+          run = 0;
+          breakAt = -1;
+        } else if (tag === 'lt' || tag === 'gt') {
+          run += font.advance[code(tag === 'lt' ? '<' : '>')];
+        }
+        i = end;
+        continue;
+      }
+    }
+    run += font.advance[code(ch)];
+    if (ch === ' ') {
+      breakAt = i + 1;
+      breakRun = run;
+      dropSpace = 1;
+    }
+    if (width != null && run > width && breakAt !== -1) {
+      out.push(raw.slice(start, breakAt - dropSpace));
+      start = breakAt;
+      run -= breakRun;
+      breakAt = -1;
+    }
+    if (ch === '-') {
+      breakAt = i + 1;
+      breakRun = run;
+      dropSpace = 0;
+    }
+  }
+  if (start < raw.length) out.push(raw.slice(start));
+  return out;
 }
 
 // --- the game's fonts -------------------------------------------------------------
@@ -88,7 +136,12 @@ function tinted(font, hex) {
 const code = ch => u8(ch.charCodeAt(0));
 const jdiv2 = v => Math.trunc(v / 2);   // Java's int division, which rounds towards zero
 
-/** Draws a text component's string into its box, CacheFont's way, aligned as Renderer aligns it. */
+/**
+ * Draws a text component's string into its box, CacheFont's way, aligned as Renderer aligns it.
+ * Over more than one line as the client lays it out: lines() breaks it, each line is aligned on
+ * its own, and the lines sit [lineHeight] apart (0 takes the font's ascent), the block aligned as
+ * a whole. A box too short for two lines keeps the text on one, as the client does.
+ */
 export function drawText(canvas, comp, w, h, font) {
   canvas.width = Math.max(1, w);
   canvas.height = Math.max(1, h);
@@ -96,13 +149,29 @@ export function drawText(canvas, comp, w, h, font) {
   g.clearRect(0, 0, canvas.width, canvas.height);
   const raw = comp.text || '';
   if (!raw || !font) return;
+  const step = comp.lineHeight || font.ascent || font.height;
+  const wraps = h >= step + font.height || h >= step * 2;
+  const rows = lines(raw, font, wraps ? w : null);
   const base = padHex(comp.color || 'FFFFFF');
-  const { runs: parts, shadow } = runs(raw, base, comp.shadowed ? '000000' : null);
+  let colour = base;
+  let shadow = comp.shadowed ? '000000' : null;
+  const block = step * (rows.length - 1);
+  let y = comp.ay === 'Min' ? 0 : comp.ay === 'Max' ? h - font.height - block : jdiv2(h - font.height - block);
+  for (const row of rows) {
+    const line = runs(row, base, shadow, colour);
+    drawLine(g, line.runs, line.shadow, w, y, comp.ax, font);
+    colour = line.colour;
+    shadow = line.shadow;
+    y += step;
+  }
+}
+
+/** One line of coloured [parts] at [y], aligned across [w] by [ax]. */
+function drawLine(g, parts, shadow, w, y, ax, font) {
   if (!parts.length) return;
   let total = 0;
   for (const r of parts) for (const ch of r.text) total += font.advance[code(ch)];
-  let x = comp.ax === 'Center' ? jdiv2(w - total) : comp.ax === 'Max' ? w - total : 0;
-  const y = comp.ay === 'Min' ? 0 : comp.ay === 'Max' ? h - font.height : jdiv2(h - font.height);
+  let x = ax === 'Center' ? jdiv2(w - total) : ax === 'Max' ? w - total : 0;
   const pen = (text, px, py, hex) => {
     const sheet = tinted(font, hex);
     for (const ch of text) {

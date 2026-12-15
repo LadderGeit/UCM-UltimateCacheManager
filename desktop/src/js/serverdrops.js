@@ -197,7 +197,17 @@ export function mountServer(root) {
 
   // The in-game column at a drop rate: the server boosts drops of 1/256 or rarer by it, and shares out
   // what is left of each main roll over the common drops. A preview: the table is not changed by it.
+  // A mystery box is never boosted, so its bar says that instead of offering a rate.
   function ratesBar() {
+    const simulated = doc.sim ? h('span.dsim', { title: 'Marked in the Simulated column: a drop further from its worked-out chance than luck explains' },
+      `Simulated ${doc.sim.opens.toLocaleString('en-GB')} ${doc.kind === 'casket' ? 'opens' : 'kills'} at ${doc.sim.boost}x`) : null;
+    if (doc.box) {
+      return h('div.drates',
+        h('span', 'In game column:'),
+        h('span.faint', { title: 'The main table never rolls nothing: rates that add up to less than 100% make the common rewards more likely' },
+          'a mystery box opens at its own rates in every game mode, never boosted. Rates that add up to 100% are the chances per open.'),
+        simulated);
+    }
     const input = h('input.num.small', { type: 'number', min: '1', max: '100', step: '1', value: String(doc.boost) });
     input.addEventListener('change', async () => {
       const v = Math.max(1, Math.min(100, Number(input.value) || 1));
@@ -207,8 +217,7 @@ export function mountServer(root) {
     return h('div.drates',
       h('span', 'In game column at'), input, h('span', 'x drop rate:'),
       h('span.faint', 'drops of 1 in 256 or rarer are that many times as likely, and the main table never rolls nothing. 1 is the wiki\'s rates with that rule.'),
-      doc.sim ? h('span.dsim', { title: 'Marked in the Simulated column: a drop further from its worked-out chance than luck explains' },
-        `Simulated ${doc.sim.opens.toLocaleString('en-GB')} ${doc.kind === 'casket' ? 'opens' : 'kills'} at ${doc.sim.boost}x`) : null);
+      simulated);
   }
 
   function columns() {
@@ -483,7 +492,7 @@ export function mountServer(root) {
   async function simulate() {
     await queue;
     if (!doc) return;
-    const v = await prompt('Simulate', `How many ${doc.kind === 'casket' ? 'opens' : 'kills'} to roll, at the drop rate above (up to 10,000,000)`, '100,000');
+    const v = await prompt('Simulate', `How many ${doc.kind === 'casket' ? 'opens' : 'kills'} to roll, ${doc.box ? 'at the box\'s own rates' : 'at the drop rate above'} (up to 10,000,000)`, '100,000');
     if (v == null) return;
     const count = Number(v.replace(/[,\s_]/g, ''));
     if (!Number.isInteger(count) || count < 1) { status('A whole number of opens, such as 100,000', 'bad'); return; }

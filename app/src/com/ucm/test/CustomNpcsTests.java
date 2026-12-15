@@ -37,6 +37,7 @@ public final class CustomNpcsTests {
         theClientNeverGetsWhatOnlyTheServerReads();
         aggressionFollowsTheServer();
         walkIsPatchedInBothPlaces();
+        animationsByName();
         paramsMergeByName();
         whatTheServerRefusesIsRefused();
         aNewFileAndAnEditInPlace();
@@ -113,6 +114,9 @@ public final class CustomNpcsTests {
         s.params.put("slayer_category", 50);
         s.params.put("attack_melee", 65512);
         s.params.put("attack_anim", 65500);
+        s.seqs.put("boss_ready", 8842);
+        s.seqs.put("boss_walk", 8843);
+        s.seqs.put("boss_attack", 8844);
         return s;
     }
 
@@ -232,6 +236,36 @@ public final class CustomNpcsTests {
         // decode reads 17 after 14, so its walk is what the client ends with.
         check("walk changes opcode 17's walk too", d.walkAnim == 1234);
         check("stand is changed", d.standAnim == 99);
+    }
+
+    private static void animationsByName() {
+        Map<String, Object> named =
+                fields(
+                        "anims",
+                        Map.of("stand", "boss_ready", "walk", "boss_walk", "attack", "boss_attack"));
+        Map<String, Object> numbered =
+                fields("anims", Map.of("stand", 8842, "walk", 8843, "attack", 8844));
+        for (boolean server : new boolean[] {false, true}) {
+            check(
+                    "an animation by name is the same as by id" + (server ? " (server)" : ""),
+                    Arrays.equals(
+                            CustomNpcs.patch(goblin(server), named, server, symbols()),
+                            CustomNpcs.patch(goblin(server), numbered, server, symbols())));
+        }
+        check(
+                "animation names pass",
+                CustomNpcs.problem(named, symbols(), Map.of()) == null);
+
+        Map<String, Object> typo = fields("anims", Map.of("stand", "boss_redy"));
+        String problem = CustomNpcs.problem(typo, symbols(), Map.of());
+        check(
+                "a misspelt animation is named",
+                problem != null && problem.contains("stand") && problem.contains("boss_redy"));
+        check(
+                "a misspelt animation still opens, with the game npc's",
+                Arrays.equals(
+                        CustomNpcs.patch(goblin(false), typo, false, symbols()),
+                        CustomNpcs.patch(goblin(false), fields(), false, symbols())));
     }
 
     private static void paramsMergeByName() {
