@@ -1,3 +1,10 @@
+![GitHub package.json version](https://img.shields.io/github/package-json/v/LadderGeit/UCM-UltimateCacheManager?filename=desktop%2Fpackage.json)
+![GitHub last commit](https://img.shields.io/github/last-commit/LadderGeit/UCM-UltimateCacheManager)
+![Discord](https://img.shields.io/discord/1357358444822396938?logo=discord&logoColor=%23ffffff&label=discord&color=5865F2&link=https%3A%2F%2Fdiscord.gg%2FSr66d4vypu)
+
+
+
+
 # Ultimate Cache Manager
 
 Visual editors for RuneScape private server cache data, in one Windows desktop
@@ -8,7 +15,7 @@ UCM is free and open source under the MIT licence. It has no accounts and no
 licence keys, and it ships with none of the game's data: everything it shows
 comes from the cache you point it at.
 
-## Get it
+## Setup
 
 Download the installer from [laddergoat.dev/ucm](https://laddergoat.dev/ucm/).
 It runs on 64-bit Windows, installs for your user without an admin prompt,

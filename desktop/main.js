@@ -80,7 +80,7 @@ const ENGINE_METHODS = new Set([
   'iface.save', 'iface.saveAs', 'iface.create', 'iface.nextId', 'iface.source', 'iface.sprites', 'iface.spriteIds',
   'iface.fonts', 'iface.copy', 'iface.treeMenu', 'iface.previewSize',
   'login.open', 'login.document', 'login.images', 'login.fonts', 'login.edit', 'login.undo', 'login.redo',
-  'login.reset', 'login.reference', 'login.export', 'login.clientJar', 'login.scan', 'login.apply',
+  'login.reset', 'login.reference', 'login.export', 'login.picture', 'login.clientJar', 'login.scan', 'login.apply',
   'login.replaceSprite', 'login.replaceBackground',
   'browser.state', 'browser.list', 'browser.detail', 'browser.preview', 'browser.anim', 'browser.palette', 'browser.itemTables',
   'models.state', 'models.open', 'models.preview', 'models.anim', 'models.objectInfo', 'models.objectPlan', 'models.makeObject',

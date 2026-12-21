@@ -1,5 +1,5 @@
 // The Drop Table Editor for a packed cache's server, whose tables are the
-// wiki's: data/drops, one JSON file per monster, shared table or casket.
+// wiki's: data/drops, one JSON file per monster, raid, shared table or casket.
 //
 // Each drop is shown with what the server does with it: its chance per kill at
 // the wiki's rate, its chance as the server rolls it at a drop rate (rare drops
@@ -7,6 +7,10 @@
 // it and why. The engine holds the file (com.ucm.engine.ServerDrops): every edit
 // goes there and comes back as the whole document. Item search and icons are the
 // Drops engine's, which reads the packed cache's items.
+//
+// A raid (data/drops/raids) has lists of its own: its uniques, normal loot, extras
+// and mystery boxes. How many of them a raider gets is up to the raid's code, which
+// each list says in words; a mystery box can hold a raid's uniques, at its odds.
 
 import { h, ico, clear, shortPath, refill, listKeys, commitTyping } from './dom.js';
 import { call, status } from './state.js';
@@ -14,12 +18,15 @@ import * as Dialog from './dialog.js';
 import * as Menu from './menu.js';
 import { pick } from './itempicker.js';
 import { markDirty } from './views.js';
+import { definitionPicture } from './pictures.js';
 
 const ID = 'drop-table-editor';
-const GROUP_LABELS = { bosses: 'Bosses', slayer: 'Slayer', monsters: 'Monsters', tables: 'Shared', caskets: 'Caskets' };
+const GROUP_LABELS = { bosses: 'Bosses', slayer: 'Slayer', monsters: 'Monsters', raids: 'Raids', tables: 'Shared', caskets: 'Caskets' };
 // An index past the end of any list: the engine puts the entry last. Main table rows and named tables share one list,
 // so the number of rows shown is not where its end is.
 const END = 1e6;
+// The group the editor starts on: what most tables are.
+const FIRST_GROUP = 'monsters';
 
 export function mountServer(root) {
   let st = null;
@@ -28,6 +35,7 @@ export function mountServer(root) {
   let filter = '';
   let doc = null;
   let portrait = null;
+  let subject = null;       // what the portrait is of, as { kind, ids } for browser.preview: the home screen draws it larger
   let queue = Promise.resolve();
   let saveBtn = null; // the head's Save, turned on while a field holds an unsent change
   const icons = new Map();
@@ -51,7 +59,7 @@ export function mountServer(root) {
     try { st = await call('sdrops.state'); } catch (err) { status(err.message, 'bad'); return; }
     renderGroups();
     if (!st.groups.length) { renderMain(); return; }
-    await useGroup(group && st.groups.some(g => g.key === group) ? group : st.groups[st.groups.length > 2 ? 2 : 0].key, true);
+    await useGroup(group && st.groups.some(g => g.key === group) ? group : (st.groups.find(g => g.key === FIRST_GROUP) || st.groups[0]).key, true);
   }
 
   async function useGroup(key, force = false) {
@@ -72,13 +80,14 @@ export function mountServer(root) {
     if (!force && !(await leaveOk())) return;
     try { doc = await call('sdrops.open', { name }); } catch (err) { status(err.message, 'bad'); return false; }
     if (!force) trail = [];
-    portrait = null;
+    portrait = subject = null;
     renderList();
     renderMain();
     // The npc (or the casket), drawn by the engine; shown when it arrives, if this table is still open.
     call('sdrops.portrait').then(p => {
       if (!doc || !p || p.name !== doc.name) return;
       portrait = p.image;
+      subject = p.subject;
       const box = main.querySelector('.dportrait');
       const img = box && box.querySelector('img');
       if (img) { img.src = portrait; box.classList.add('has'); }
@@ -160,11 +169,13 @@ export function mountServer(root) {
     }
     const scroll = main.querySelector('.dscroll');
     const top = scroll ? scroll.scrollTop : 0;
-    const shared = doc.kind === 'shared';
-    main.classList.toggle('noboost', shared);
+    const raid = doc.kind === 'raid';
+    const plain = doc.kind === 'shared' || raid; // no drop rate to see it at
+    main.classList.toggle('noboost', plain);
+    main.classList.toggle('hard', !!doc.hard);
     main.classList.toggle('sim', !!doc.sim);
     // append() writes a null as the word "null", so the rates bar is left out rather than passed as null.
-    clear(main).append(...[header(), shared ? null : ratesBar(), columns(),
+    clear(main).append(...[header(), plain ? null : ratesBar(), columns(),
       h('div.dscroll', doc.sections.flatMap(section))].filter(Boolean));
     const again = main.querySelector('.dscroll');
     if (again) again.scrollTop = top;
@@ -175,7 +186,7 @@ export function mountServer(root) {
     const npcs = doc.npcs.map(n => n.id == null ? `${n.symbol} (unknown)` : `${n.symbol} (${n.id})`);
     return h('header.dhead',
       h('div.dportrait', { class: portrait ? 'has' : null }, portrait ? h('img', { src: portrait, alt: '' }) : h('img', { alt: '' }),
-        ico(doc.kind === 'casket' ? 'shop-editor' : doc.kind === 'shared' ? 'list' : 'user')),
+        ico(doc.kind === 'casket' ? 'shop-editor' : doc.kind === 'npc' ? 'user' : 'list')),
       h('div.dwho',
         trail.length ? h('button.dback', { onclick: back, title: 'Back to the table this one was opened from' },
           `\u2190 Back to ${display(trail[trail.length - 1])}`) : null,
@@ -183,14 +194,14 @@ export function mountServer(root) {
         h('div.dsub',
           doc.kind === 'npc' ? h('span', { title: 'The npcs this table is for, by symbol name' }, npcs.length ? npcs.join(', ') : 'no npcs')
             : doc.item ? h('span', { title: 'The item that opens this table, by symbol name' }, `${doc.item.symbol} (${doc.item.id})`)
-              : h('span', doc.kind === 'casket' ? 'reward casket' : 'shared table'),
+              : h('span', { casket: 'reward casket', raid: 'raid rewards' }[doc.kind] || 'shared table'),
           h('span.mono.selectable', { title: doc.file }, shortPath(doc.file))),
         doc.source ? h('div.dsub.faint.selectable', { title: 'Where the table came from' }, doc.source) : null,
         doc.problems ? h('div.dshared', ico('alert'), `${doc.problems} ${doc.problems === 1 ? 'entry the server skips or cannot roll' : 'entries the server skips or cannot roll'} - marked below`) : null),
       h('div.dacts',
         h('button.iconbtn', { title: 'Undo  (Ctrl+Z)', 'aria-label': 'Undo', disabled: !doc.canUndo, onclick: () => history('undo') }, ico('undo')),
         h('button.iconbtn', { title: 'Redo  (Ctrl+Y)', 'aria-label': 'Redo', disabled: !doc.canRedo, onclick: () => history('redo') }, ico('redo')),
-        doc.kind === 'shared' ? null : h('button.btn.ghost', { onclick: simulate, title: 'Roll the table many times as the server does, and count what drops' }, ico('play'), 'Simulate'),
+        doc.kind === 'shared' || doc.kind === 'raid' ? null : h('button.btn.ghost', { onclick: simulate, title: 'Roll the table many times as the server does, and count what drops' }, ico('play'), 'Simulate'),
         h('button.btn.ghost', { onclick: viewFile }, ico('list'), 'View file'),
         saveBtn = h('button.btn.primary', { disabled: !doc.dirty, title: 'Save  (Ctrl+S)', onclick: () => save() }, 'Save')));
   }
@@ -222,6 +233,10 @@ export function mountServer(root) {
 
   function columns() {
     const shared = doc.kind === 'shared';
+    if (doc.kind === 'raid') {
+      return h('div.dcols', ['Drop', 'Amount', 'Noted', 'Rate', 'Chance', ...(doc.hard ? [doc.hard, 'Chance'] : []), '']
+        .map((c, i) => h('span', { class: i === 0 ? 'left' : null }, c)));
+    }
     return h('div.dcols', ['Drop', 'Amount', 'Noted', 'Rate', shared ? 'Per roll' : 'Per kill', shared ? null : 'In game', doc.sim ? 'Simulated' : null, '']
       .filter(c => c != null).map((c, i) => h('span', { class: i === 0 ? 'left' : null }, c)));
   }
@@ -240,12 +255,14 @@ export function mountServer(root) {
         ondragleave: e => e.currentTarget.classList.remove('drop-into'),
       },
         h('span.dsec-icon', ico(sec.key === 'ALWAYS' ? 'check-circle' : 'list')),
-        h('h3', sec.label, h('span.faint.dsec-about', ` · ${sec.about}`)),
+        h('h3', sec.label, doc.kind === 'raid' ? null : h('span.faint.dsec-about', ` · ${sec.about}`)),
         rolls ? h('span.dsec-share', h('label.faint', 'rolls'), rolls) : null,
         sec.share ? h('span.dsec-share', { title: 'What the other tables leave of 100%: how often a roll goes to this table\'s own drops' },
           h('label.faint', 'chance'), h('span.dsec-pct', sec.share)) : null,
         isMain ? h('button.btn.small.ghost', { title: 'A table of its own in this one, picked at a chance you set (Common 50%, Rare 8%)', onclick: () => addTable(sec) }, ico('plus'), 'Add table') : null,
+        isMain && doc.box ? h('button.btn.small.ghost', { title: 'The uniques of a raid, always at the odds its chest gives them', onclick: addRaid }, ico('plus'), 'Add raid') : null,
         h('button.btn.small.ghost', { onclick: () => addItem(sec.key, END) }, ico('plus'), 'Add drop')),
+      doc.kind === 'raid' && sec.about ? h('p.dsec-how', sec.about) : null,
       sec.rows.length ? sec.rows.map(row) : h('div.drow.empty', h('span.faint', empty)));
     return [card, ...tables.map(t => tableCard(sec, t))];
   }
@@ -253,9 +270,9 @@ export function mountServer(root) {
   function tableCard(sec, t) {
     const chance = textInput(t.rate, v => edit({ op: 'tableSet', table: t.table, field: 'rate', value: v }),
       'How often a roll picks this table: a percentage such as 8%, or 1/12', 'rolls');
-    return h('section.dsec.named',
+    return h('section.dsec.named', { class: t.raid ? 'raid' : null },
       h('header.dsec-head', {
-        ondragover: e => dragOver(e, sec.key, END, e.currentTarget, false, t.table),
+        ondragover: e => { if (!t.raid) dragOver(e, sec.key, END, e.currentTarget, false, t.table); },
         ondrop: e => dropHere(e),
         ondragleave: e => e.currentTarget.classList.remove('drop-into'),
         oncontextmenu: e => tableMenu(e, sec, t),
@@ -264,15 +281,35 @@ export function mountServer(root) {
         h('h3', t.name, h('span.faint.dsec-about', ` · ${t.about}`)),
         h('span.dsec-share', { title: `Picked ${t.wiki === '-' ? 'never' : t.wiki.replace('1 in', 'once in')} rolls at the wiki's rates, ${t.game} in game` },
           h('label.faint', 'chance'), chance),
-        h('button.btn.small.ghost', { onclick: () => addItem(sec.key, END, t.table) }, ico('plus'), 'Add drop'),
+        t.raid
+          ? h('button.btn.small.ghost', { disabled: !t.link, title: 'Its uniques are changed in the raid itself', onclick: () => follow(t.link) }, 'Open the raid')
+          : h('button.btn.small.ghost', { onclick: () => addItem(sec.key, END, t.table) }, ico('plus'), 'Add drop'),
         h('button.iconbtn.small', { title: 'Table actions', 'aria-label': 'Table actions', onclick: e => tableMenu(e, sec, t) }, ico('more'))),
-      t.rows.length ? t.rows.map(row) : h('div.drow.empty', h('span.faint', 'No drops yet.')));
+      t.rows.length ? t.rows.map(t.raid ? raidRow : row) : h('div.drow.empty', h('span.faint', 'No drops yet.')));
+  }
+
+  // A raid's unique in a mystery box: shown with its chance here, and changed in the raid.
+  function raidRow(it) {
+    return h('div.drow', { class: it.skipped ? 'skipped' : null }, [
+      h('div.c-name', h('span'),
+        h('img.icon36', { 'data-item': it.iconId, alt: '', src: icons.get(it.iconId) || null, draggable: 'false' }),
+        h('div.nm-wrap', h('span.nm', { title: it.obj ? `${it.label} - ${it.obj}` : it.label }, it.label),
+          it.skipped ? h('span.dwarn', { title: it.skipped }, ico('alert'), it.skipped) : null)),
+      h('span.derived', it.amount || '1'),
+      h('span'),
+      h('span.derived', it.rate || '-'),
+      h('span.derived', it.wiki),
+      h('span.derived.ingame', it.game),
+      doc.sim ? h('span.derived.simd', { class: it.simOff ? 'off' : null }, it.sim || '-') : null,
+      h('span'),
+    ].filter(c => c != null));
   }
 
   function row(it) {
     const at = { section: it.section, table: it.table, index: it.index };
     const set = field => value => edit({ op: 'set', ...at, field, value });
     const isItem = it.kind === 'item';
+    const raid = doc.kind === 'raid';
     const tags = [
       it.kind === 'table' ? h('span.tag', { title: 'A shared table, rolled here' }, `table${it.rolls && it.rolls !== '1' ? ` ×${it.rolls}` : ''}${it.talisman ? ` · ${it.talisman} talisman` : ''}`) : null,
       it.onKill ? h('span.tag', { title: 'Always given on this kill of the monster' }, `on kill ${it.onKill}`) : null,
@@ -286,14 +323,18 @@ export function mountServer(root) {
         h('img.icon36', { 'data-item': it.iconId, alt: '', src: icons.get(it.iconId) || null, draggable: 'false' }),
         h('div.nm-wrap',
           it.link
-            ? h('span.nm', h('button.dlink', { onclick: () => follow(it.link), title: it.kind === 'clue' ? 'Open the reward casket\'s table' : 'Open this shared table' }, it.label), ...tags)
+            ? h('span.nm', h('button.dlink', { onclick: () => follow(it.link), title: it.kind === 'table' ? 'Open this shared table' : it.kind === 'clue' ? 'Open the reward casket\'s table' : 'Open the box\'s own table' }, it.label), ...tags)
             : h('span.nm', { title: it.obj ? `${it.label} - ${it.obj}` : it.label }, it.label, ...tags),
+          it.chance ? h('span.dhow', { title: it.chance }, it.chance) : null,
+          it.fresh ? h('span.dhow', 'New: in the game from the server\'s next start') : null,
           warn ? h('span.dwarn', { title: warn }, ico('alert'), warn) : null)),
-      isItem ? textInput(it.amount || '1', set('amount'), 'How many: a number, or a range such as 2-4') : h('span'),
+      it.points != null ? h('span.dpts', { title: 'How many of the raider\'s points give one of it' }, 'per', textInput(String(it.points), set('points'), 'How many points give one of it'))
+        : isItem ? textInput(it.amount || '1', set('amount'), 'How many: a number, or a range such as 2-4') : h('span'),
       isItem ? notedBox(it, set('noted')) : h('span'),
-      it.section === 'ALWAYS' ? h('span.derived', '-') : textInput(it.rate || '', set('rate'), 'The chance as the wiki writes it: 5/128'),
+      it.section === 'ALWAYS' || it.chance ? h('span.derived', '-') : textInput(it.rate || '', set('rate'), 'The chance as the wiki writes it: 5/128'),
       h('span.derived', it.wiki),
-      doc.kind === 'shared' ? null : h('span.derived.ingame', it.game),
+      raid && doc.hard ? (it.chance ? h('span.derived', '-') : textInput(it.hardRate || '', set('hard_rate'), `The rate in ${doc.hard}; empty for the same as its Rate`)) : null,
+      doc.kind === 'shared' || (raid && !doc.hard) ? null : h('span.derived.ingame', it.game),
       doc.sim ? h('span.derived.simd', { class: it.simOff ? 'off' : null, title: it.simOff ? 'Further from the In game chance than luck explains' : 'How often it dropped in the simulation' }, it.sim || '-') : null,
       h('button.iconbtn.small', { title: 'Drop actions', 'aria-label': 'Drop actions', onclick: e => rowMenu(e, it) }, ico('more')),
     ].filter(c => c != null);
@@ -374,15 +415,19 @@ export function mountServer(root) {
     return queue;
   }
 
+  // Whether the engine took the edit.
   async function apply(params) {
-    if (!doc) return;
+    if (!doc) return false;
+    let taken = true;
     try {
       doc = await call('sdrops.edit', { version: doc.version, ...params });
     } catch (err) {
+      taken = false;
       status(err.message, 'bad');
       try { doc = await call('sdrops.document'); } catch { /* keep what we have */ }
     }
     renderMain();
+    return taken;
   }
 
   async function history(which) {
@@ -404,10 +449,10 @@ export function mountServer(root) {
     const down = k >= 0 && k < list.length - 1 ? list[k + 1].index + 1 : null;
     const places = [
       ...doc.sections.map(s => ({ label: s.label, section: s.key, table: -1 })),
-      ...(doc.sections.find(s => s.key === 'MAIN')?.tables || []).map(t => ({ label: t.name, section: 'MAIN', table: t.table })),
+      ...(doc.sections.find(s => s.key === 'MAIN')?.tables || []).filter(t => !t.raid).map(t => ({ label: t.name, section: 'MAIN', table: t.table })),
     ].filter(p => p.section !== it.section || p.table !== it.table);
     const items = [
-      it.link ? { label: it.kind === 'clue' ? `Open the ${display(it.link)} casket table` : `Open ${it.label}`, action: () => follow(it.link) } : null,
+      it.link ? { label: it.kind === 'table' ? `Open ${it.label}` : `Open the ${display(it.link)} ${it.kind === 'clue' ? 'casket ' : ''}table`, action: () => follow(it.link) } : null,
       it.link ? '-' : null,
       it.kind === 'item' || it.kind === 'clue' ? { label: 'Change item…', action: () => changeItem(it) } : null,
       { label: 'Add drop below', action: () => addItem(it.section, it.index + 1, it.table) },
@@ -418,6 +463,8 @@ export function mountServer(root) {
       ...places.map(p => ({ label: `Move to ${p.label}`, action: () => edit({ op: 'move', ...at, toSection: p.section, toTable: p.table, toIndex: END }) })),
       it.section === 'TERTIARY' ? '-' : null,
       it.section === 'TERTIARY' ? { label: it.onKill ? 'Change "on kill"…' : 'Always give on a kill…', action: () => onKill(it) } : null,
+      it.section === 'COMMON' && doc.points ? '-' : null,
+      it.section === 'COMMON' && doc.points ? { label: it.points != null ? 'Give a set amount' : 'Amount by points…', action: () => byPoints(it) } : null,
       { label: it.note ? 'Edit note…' : 'Add note…', action: () => note(it) },
     ].filter(Boolean);
     const r = e.currentTarget && e.currentTarget.getBoundingClientRect ? e.currentTarget.getBoundingClientRect() : null;
@@ -428,7 +475,17 @@ export function mountServer(root) {
     const id = await pick('Add drop');
     if (id == null) return;
     await edit({ op: 'add', section: sectionKey, table, index, itemId: id });
-    if (sectionKey !== 'ALWAYS') status('Added at 1/128 - set its rate', 'good');
+    const sec = doc.sections.find(s => s.key === sectionKey);
+    const rows = table >= 0 ? sec.tables.find(t => t.table === table).rows : sec.rows;
+    const added = rows.find(r => r.itemId === id);
+    if (added && added.rate) status(`Added at ${added.rate} - set its rate`, 'good');
+  }
+
+  // A raid that gives its normal loot by the raider's points (the Tombs of Amascut): one for every so many, or a set amount.
+  async function byPoints(it) {
+    const v = it.points != null ? '' : await prompt('Amount by points', 'How many points give one of it', '1,000');
+    if (v == null) return;
+    await edit({ op: 'set', section: it.section, table: it.table, index: it.index, field: 'points', value: v });
   }
 
   async function changeItem(it) {
@@ -461,6 +518,16 @@ export function mountServer(root) {
     await edit({ op: 'addTable', name: got.name, rate: got.rate });
   }
 
+  async function addRaid(e) {
+    const r = e.currentTarget.getBoundingClientRect();
+    let raids;
+    try { raids = (await call('sdrops.list', { group: 'raids' })).names; } catch (err) { status(err.message, 'bad'); return; }
+    if (!raids.length) { status('The server has no raids in data/drops/raids', 'bad'); return; }
+    Menu.show(r.left, r.bottom, raids.map(raid => ({ label: `${display(raid)} uniques`, action: async () => {
+      if (await edit({ op: 'addRaid', raid })) status('Added - the box\'s own drops share what its chance leaves', 'good');
+    } })));
+  }
+
   function tableMenu(e, sec, t) {
     e.preventDefault();
     e.stopPropagation();
@@ -468,15 +535,15 @@ export function mountServer(root) {
     const before = sec.tables[k - 1], after = sec.tables[k + 1];
     const move = toIndex => edit({ op: 'move', section: 'MAIN', index: t.table, toSection: 'MAIN', toIndex });
     const items = [
-      { label: 'Add drop', action: () => addItem(sec.key, END, t.table) },
-      { label: 'Rename…', action: () => renameTable(t) },
+      ...(t.raid ? [t.link ? { label: 'Open the raid', action: () => follow(t.link) } : null]
+        : [{ label: 'Add drop', action: () => addItem(sec.key, END, t.table) }, { label: 'Rename…', action: () => renameTable(t) }]),
       '-',
       before ? { label: 'Move up', action: () => move(before.table) } : null,
       after ? { label: 'Move down', action: () => move(after.table + 1) } : null,
       '-',
-      { label: 'Remove table and its drops', danger: true, action: async () => {
+      { label: t.raid ? 'Remove the raid\'s uniques' : 'Remove table and its drops', danger: true, action: async () => {
         await edit({ op: 'remove', section: 'MAIN', index: t.table });
-        status(`Removed the ${t.name} table - Undo brings it back`, 'good');
+        status(`Removed ${t.raid ? `the ${t.name}` : `the ${t.name} table`} - Undo brings it back`, 'good');
       } },
     ].filter(Boolean);
     const r = e.currentTarget && e.currentTarget.getBoundingClientRect ? e.currentTarget.getBoundingClientRect() : null;
@@ -604,6 +671,7 @@ export function mountServer(root) {
   return {
     canLeave: leaveOk,
     shown() { ensureLoaded(); },
+    last: () => doc && { name: doc.title, ref: { table: doc.name }, picture: subject && definitionPicture(subject.kind, subject.ids) },
     /** Opens table [table] ("monsters/Goblin"), from a link elsewhere: the NPC Manager's drops. */
     async goTo({ table }) {
       await ensureLoaded();

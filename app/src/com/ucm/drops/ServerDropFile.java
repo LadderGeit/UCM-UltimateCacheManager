@@ -28,6 +28,13 @@ import java.util.Map;
  * its drops by their rates within it. Its drops are addressed by the table's index in the section
  * and theirs in it; written with the table's own keys on its first line and a drop a line.
  *
+ * <p>A raid's rewards (the server's {@code RaidTables.kt}, 2026-12-20) are four lists, each {@code
+ * {"about": "...", "drops": [...]}}: {@code uniques} and {@code common}, one picked by rate, and
+ * {@code extras} and {@code boxes}, each rolled on its own. An entry can have a {@code hard_rate}
+ * for the raid's harder mode, {@code points} (how many make one of it) and, where the raid's code
+ * works its chance out, {@code chance}, that rule in words. A casket can hold a raid's uniques:
+ * {@code {"table": "raids/Chambers_of_Xeric", "rate": "1/1"}}.
+ *
  * <p>Every entry is one object on one line, and an edit changes that line and nothing else: the
  * rest of the file, its order and its spacing, stay as the converter and people wrote them. The
  * files are CRLF in a Windows checkout (832 of 835), read as LF and written back as they came.
@@ -40,7 +47,11 @@ public final class ServerDropFile {
         PREROLL("preroll", "main", "Pre-roll"),
         MAIN("drops", "main", "Main table"),
         TERTIARY("tertiary", null, "Tertiary"),
-        SHARED("drops", null, "Table");
+        SHARED("drops", null, "Table"),
+        UNIQUES("drops", "uniques", "Uniques"),
+        COMMON("drops", "common", "Normal loot"),
+        EXTRAS("drops", "extras", "Extras"),
+        BOXES("drops", "boxes", "Mystery boxes");
 
         public final String key;
         public final String parent;
@@ -63,7 +74,10 @@ public final class ServerDropFile {
                     "nothing",
                     "talisman",
                     "rate",
+                    "hard_rate",
+                    "chance",
                     "amount",
+                    "points",
                     "rolls",
                     "noted",
                     "with",
@@ -114,6 +128,7 @@ public final class ServerDropFile {
         Map<String, JsonText.Node> o = root.object();
         if (o == null) return "unknown";
         if (o.containsKey("npcs")) return "npc";
+        if (o.containsKey("raid")) return "raid";
         if (o.containsKey("rolls")) return "casket";
         if (o.containsKey("drops")) return "shared";
         return "npc";
@@ -130,6 +145,8 @@ public final class ServerDropFile {
         return switch (kind()) {
             case "shared" -> List.of(Section.SHARED);
             case "casket" -> List.of(Section.MAIN, Section.TERTIARY);
+            case "raid" ->
+                    List.of(Section.UNIQUES, Section.COMMON, Section.EXTRAS, Section.BOXES);
             default -> List.of(Section.ALWAYS, Section.PREROLL, Section.MAIN, Section.TERTIARY);
         };
     }
@@ -148,6 +165,22 @@ public final class ServerDropFile {
     /** Whether [e] is a named table: {"name": "Rare", "rate": "8%", "drops": [...]}. */
     public static boolean isTable(Map<String, Object> e) {
         return e.get("drops") instanceof List<?>;
+    }
+
+    /** The folder raids' rewards are in, and how a table names one's uniques. */
+    public static final String RAIDS = "raids/";
+
+    /** Whether [e] is a raid's uniques: {"table": "raids/Chambers_of_Xeric", "rate": "1/1"}. */
+    public static boolean isRaid(Map<String, Object> e) {
+        return e.get("table") instanceof String s && s.startsWith(RAIDS);
+    }
+
+    /** What the file says of [s] itself ({@code about}); null when it says nothing. */
+    public String about(Section s) {
+        JsonText.Node holder = s.parent == null ? null : root.object().get(s.parent);
+        JsonText.Node a =
+                holder == null || holder.object() == null ? null : holder.object().get("about");
+        return a == null ? null : String.valueOf(JsonText.plain(a));
     }
 
     private static boolean isTableNode(JsonText.Node n) {

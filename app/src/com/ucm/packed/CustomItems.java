@@ -470,6 +470,22 @@ public final class CustomItems {
     }
 
     /**
+     * The custom items in [folder], id to name (an empty one for a file that gives none), whether
+     * or not the server has packed them yet. Empty when [folder] is missing or cannot be read.
+     */
+    public static Map<Integer, String> names(Path folder) {
+        Map<Integer, String> out = new HashMap<>();
+        try {
+            if (folder != null)
+                for (Def d : load(folder, new Symbols()).values())
+                    out.put(d.id, d.fields.get("name") instanceof String s ? s : "");
+        } catch (IOException | RuntimeException e) {
+            // As symbols(): the server refuses such a folder too.
+        }
+        return out;
+    }
+
+    /**
      * The file in [folder] that holds custom item [id], relative to it, or null when [id] is not a
      * custom item.
      */

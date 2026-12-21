@@ -18,6 +18,7 @@ import * as Views from './views.js';
 import { createTurntable } from './modelgl.js';
 import { createPlayer } from './animplayer.js';
 import { b64 } from './itemgl.js';
+import { definitionPicture } from './pictures.js';
 import * as Colour from './colourpick.js';
 import * as ColourShift from './colourshift.js';
 import { rgbHex, TICK_SECONDS, COMBAT_LEVEL } from './game.js';
@@ -142,7 +143,7 @@ export function mount(root) {
     }
     await loadList();
     renderAll();
-    if (st.open != null && !doc) open(st.open, true);
+    if (st.open != null && !doc) await open(st.open, true);
   }
 
   async function loadList() {
@@ -1181,11 +1182,17 @@ export function mount(root) {
     return false;
   }
 
-  load();
+  let loading = load();
 
   return {
     canLeave: leaveOk,
-    shown() { if (!st || !st.ready) load(); },
+    shown() { if (!st || !st.ready) loading = load(); },
+    last: () => doc && { name: nameOf(), ref: { id: doc.id }, picture: definitionPicture('NPCS', [doc.id]) },
+    /** Opens npc [id], from a link elsewhere: the home screen's. */
+    async goTo({ id }) {
+      await loading;
+      if (st && st.ready) await open(id);
+    },
     destroy() { if (turntable) turntable.destroy(); turntable = null; },
     key(e) {
       const typing = e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA');

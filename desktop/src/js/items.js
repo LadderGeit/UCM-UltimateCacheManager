@@ -18,6 +18,7 @@ import * as Dialog from './dialog.js';
 import * as Menu from './menu.js';
 import { markDirty, show as showView } from './views.js';
 import { createView, decode, b64, PREVIEW_ZOOM } from './itemgl.js';
+import { definitionPicture } from './pictures.js';
 import * as Colour from './colourpick.js';
 import * as ColourShift from './colourshift.js';
 import { RGBA, turnUnits, turnDegrees, rgbHex, TICK_SECONDS, INVENTORY_SLOTS } from './game.js';
@@ -132,7 +133,7 @@ export function mount(root) {
       }
     }
     renderAll();
-    if (st.open != null && !doc) open(st.open, true);
+    if (st.open != null && !doc) await open(st.open, true);
   }
 
   async function loadList() {
@@ -1222,11 +1223,17 @@ export function mount(root) {
     return false;
   }
 
-  load();
+  let loading = load();
 
   return {
     canLeave: leaveOk,
-    shown() { if (!st || !st.hasCache) load(); else if (view) view.request(); },
+    shown() { if (!st || !st.hasCache) loading = load(); else if (view) view.request(); },
+    last: () => doc && { name: plainText(doc.name) || `Item ${doc.id}`, ref: { id: doc.id }, picture: definitionPicture('ITEMS', [doc.id]) },
+    /** Opens item [id], from a link elsewhere: the home screen's. */
+    async goTo({ id }) {
+      await loading;
+      if (st && st.hasCache) await open(id);
+    },
     key(e) {
       const typing = e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA');
       const mod = e.ctrlKey || e.metaKey;

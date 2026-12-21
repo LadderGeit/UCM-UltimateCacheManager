@@ -995,13 +995,28 @@ final class Drops {
         return out;
     }
 
+    /** What a portrait is of, as browser.preview is asked for it: the home screen draws it larger. */
+    static Map<String, Object> subject(Browser.Kind kind, List<Integer> ids) {
+        return Map.of("kind", kind.name(), "ids", ids);
+    }
+
     synchronized Map<String, Object> portrait() throws IOException {
         if (current == null) return Map.of();
+        boolean box = current.subject() == DropTable.Subject.BOX;
         BufferedImage art =
-                current.subject() == DropTable.Subject.BOX
+                box
                         ? DropArt.box(current.itemId(), itemCache, itemIcons, PORTRAIT)
                         : DropArt.npc(current.npcIds(), npcDefs, itemCache, npcTextures, PORTRAIT);
-        return art == null ? Map.of() : Map.of("image", png(art), "name", currentName);
+        if (art == null) return Map.of();
+        return Map.of(
+                "image",
+                png(art),
+                "name",
+                currentName,
+                "subject",
+                box
+                        ? subject(Browser.Kind.ITEMS, List.of(current.itemId()))
+                        : subject(Browser.Kind.NPCS, current.npcIds()));
     }
 
     /**

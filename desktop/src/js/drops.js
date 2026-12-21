@@ -22,6 +22,7 @@ import * as Menu from './menu.js';
 const MORE_MENU_WIDTH = 220;
 import { pick } from './itempicker.js';
 import { markDirty } from './views.js';
+import { definitionPicture } from './pictures.js';
 
 const ID = 'drop-table-editor';
 const BROADCASTS = ['GLOBAL', 'WORLD', 'WORLD_NOTIFICATION', 'FRIENDS'];
@@ -37,6 +38,7 @@ export function mount(root) {
   let filter = '';
   let doc = null;
   let portrait = null;
+  let subject = null;       // what the portrait is of, as { kind, ids } for browser.preview: the home screen draws it larger
   let queue = Promise.resolve();
   const icons = new Map();
 
@@ -116,11 +118,11 @@ export function mount(root) {
       status(err.message, 'bad');
       return;
     }
-    portrait = null;
+    portrait = subject = null;
     renderList();
     renderMain();
     call('drops.portrait').then(p => {
-      if (doc && p && p.name === doc.name) { portrait = p.image; const img = main.querySelector('.dportrait img'); if (img) img.src = portrait; main.querySelector('.dportrait').classList.add('has'); }
+      if (doc && p && p.name === doc.name) { portrait = p.image; subject = p.subject; const img = main.querySelector('.dportrait img'); if (img) img.src = portrait; main.querySelector('.dportrait').classList.add('has'); }
     }).catch(() => {});
   }
 
@@ -637,11 +639,21 @@ export function mount(root) {
     } catch { /* icons are a nicety */ }
   }
 
-  load();
+  let loading = load();
 
   return {
     canLeave: leaveOk,
-    shown() { if (!st) load(); },
+    shown() { if (!st) loading = load(); },
+    last: () => doc && source && {
+      name: doc.name.replace(/_/g, ' '), ref: { source, table: doc.name }, picture: subject && definitionPicture(subject.kind, subject.ids),
+    },
+    /** Opens table [table] of [from], a list as drops.list names it, from a link elsewhere: the home screen's. */
+    async goTo({ source: from, table }) {
+      await loading;
+      if (!st) return;
+      await useSource(from.kind, from.world);
+      if (names.includes(table)) await open(table);
+    },
     key(e) {
       const typing = e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA');
       const mod = e.ctrlKey || e.metaKey;

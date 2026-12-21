@@ -47,7 +47,7 @@ final class ServerDrops {
     static final String EDITOR_ID = Drops.EDITOR_ID;
     private static final int MAX_UNDO = 100;
     private static final List<String> GROUPS =
-            List.of("bosses", "slayer", "monsters", "tables", "caskets");
+            List.of("bosses", "slayer", "monsters", "raids", "tables", "caskets");
     private static final Map<String, String> CASKETS =
             Map.of(
                     "beginner",
@@ -91,6 +91,9 @@ final class ServerDrops {
                     "ii_captured_impling_10");
 
     private static final String DEFAULT_RATE = "1/128";
+
+    /** What a raid's mystery box starts at when it is added, as the server's own does. */
+    private static final String BOX_RATE = "1/100";
 
     private Path folder;
     private ServerDropFile current;
@@ -137,6 +140,9 @@ final class ServerDrops {
 
     /** The view's item ids, read once: an entry naming any other is skipped by the server. */
     private java.util.Set<Integer> itemIds;
+
+    /** The customs/items items by name; one the cache lacks gets in at the server's next start. */
+    private Map<Integer, String> customNames = Map.of();
 
     private final Map<Integer, String> names = new HashMap<>();
     private final Map<Integer, Integer[]> notes = new HashMap<>();
@@ -196,6 +202,7 @@ final class ServerDrops {
                 com.ucm.packed.CustomItems.symbols(customItems).entrySet()) {
             objs.putIfAbsent(e.getKey(), e.getValue());
         }
+        customNames = com.ucm.packed.CustomItems.names(customItems);
         for (Map.Entry<String, Integer> e : objs.entrySet())
             objNames.putIfAbsent(e.getValue(), e.getKey());
         // And customs/npcs' to npc.sym's: a drop table can name a new npc.
@@ -345,6 +352,12 @@ final class ServerDrops {
         } else {
             doc.put("title", current.kind().equals("casket") ? bare + " reward casket" : bare);
         }
+        boolean raid = current.kind().equals("raid");
+        if (raid) {
+            doc.put("title", String.valueOf(top.get("raid")));
+            doc.put("hard", top.get("hard"));
+            doc.put("points", usesPoints());
+        }
         doc.put("file", fileFor(current.name).toString());
         doc.put("kind", current.kind());
         doc.put("source", top.get("source"));
@@ -367,6 +380,11 @@ final class ServerDrops {
             }
         }
         doc.put("npcs", npcList);
+        if (raid) {
+            int problems = raidSections(doc);
+            doc.put("problems", problems);
+            return doc;
+        }
 
         // The entries as the maths takes them: null where the server skips one.
         Map<Section, List<Map<String, Object>>> entries = new LinkedHashMap<>();
@@ -428,8 +446,9 @@ final class ServerDrops {
             List<Object> tables = new ArrayList<>();
             List<Map<String, Object>> list = entries.get(s);
             for (int i = 0; i < list.size(); i++) {
-                if (s == Section.MAIN && ServerDropFile.isTable(list.get(i))) {
-                    // A named table is shown as a section of its own, under the main table.
+                if (s == Section.MAIN && isNamed(list.get(i))) {
+                    // A named table is shown as a section of its own, under the main table; a
+                    // raid's uniques are one the raid's own file holds.
                     Map<String, Object> t =
                             tableSection(
                                     list.get(i),
@@ -493,11 +512,20 @@ final class ServerDrops {
             double[] simulated) {
         Map<String, Object> t = new LinkedHashMap<>();
         t.put("table", index);
-        t.put("name", e.get("name") == null ? "Table" : String.valueOf(e.get("name")));
+        boolean raid = ServerDropFile.isRaid(e);
+        String link = raid ? String.valueOf(e.get("table")) : null;
+        t.put(
+                "name",
+                raid
+                        ? raidName(link) + " uniques"
+                        : e.get("name") == null ? "Table" : String.valueOf(e.get("name")));
+        t.put("link", link != null && Files.isRegularFile(fileFor(link)) ? link : null);
+        t.put("raid", raid);
         t.put("rate", e.get("rate") == null ? "" : String.valueOf(e.get("rate")));
         List<Object> rows = new ArrayList<>();
         int problems = 0;
-        List<Map<String, Object>> drops = current.entries(Section.MAIN, index);
+        List<Map<String, Object>> drops =
+                raid ? raidUniques(link) : current.entries(Section.MAIN, index);
         for (int i = 0; i < drops.size(); i++) {
             String skip = skipped(drops.get(i));
             Map<String, Object> row =
@@ -510,7 +538,11 @@ final class ServerDrops {
         // server rolls them.
         t.put(
                 "about",
-                drops.isEmpty()
+                raid
+                        ? drops.isEmpty()
+                                ? "the raid has no uniques, so the server skips it"
+                                : "at the raid's own odds, always the same as its chest's"
+                        : drops.isEmpty()
                         ? "no rewards yet: in game its share goes to the other tables"
                         : "its rewards share it by their rates");
         t.put("wiki", ServerDropRates.oneIn(wikiAll));
@@ -524,11 +556,126 @@ final class ServerDrops {
         return d == null || i >= d.length ? Double.NaN : d[i];
     }
 
+    /** Whether [e] is picked as a table of its own: a named table, or a raid's uniques. */
+    private static boolean isNamed(Map<String, Object> e) {
+        return ServerDropFile.isTable(e) || ServerDropFile.isRaid(e);
+    }
+
+    // --- raids ---------------------------------------------------------------------------
+
+    /**
+     * The open raid's lists for the page, and how many entries the server leaves out. One of the
+     * uniques and of the normal loot is picked by rate, so their chance is their share of the list;
+     * an extra's and a box's is its own rate. In the harder mode an entry without a rate for it
+     * keeps its normal one (the server's RaidTable.Reward).
+     */
+    private int raidSections(Map<String, Object> doc) throws IOException {
+        Map<String, String> boxTables = boxTables();
+        List<Object> sections = new ArrayList<>();
+        int problems = 0;
+        for (Section s : current.sections()) {
+            List<Map<String, Object>> list = current.entries(s);
+            boolean picked = s == Section.UNIQUES || s == Section.COMMON;
+            double normal = 0, hard = 0;
+            for (Map<String, Object> e : list) {
+                if (!picked || skipped(e) != null) continue;
+                normal += rateOf(e, "rate");
+                hard += hardRateOf(e);
+            }
+            List<Object> rows = new ArrayList<>();
+            for (int i = 0; i < list.size(); i++) {
+                Map<String, Object> e = list.get(i);
+                String skip = skipped(e);
+                double n = rateOf(e, "rate"), h = hardRateOf(e);
+                // One whose chance the raid works out is told in words, not as a number.
+                boolean told = skip != null || e.get("chance") != null;
+                double chance = told ? Double.NaN : picked ? share(n, normal) : n;
+                double hardChance = told ? Double.NaN : picked ? share(h, hard) : h;
+                Map<String, Object> row = row(s, i, e, skip, chance, hardChance);
+                row.put("hardRate", e.get("hard_rate"));
+                row.put("points", e.get("points"));
+                row.put("chance", e.get("chance"));
+                if (s == Section.BOXES)
+                    row.put("link", boxTables.get(String.valueOf(e.get("obj"))));
+                if (skip != null) problems++;
+                rows.add(row);
+            }
+            Map<String, Object> sec = new LinkedHashMap<>();
+            sec.put("key", s.name());
+            sec.put("label", s.label);
+            sec.put("present", current.has(s));
+            String about = current.about(s);
+            sec.put("about", about == null ? "" : about);
+            sec.put("rows", rows);
+            sections.add(sec);
+        }
+        doc.put("sections", sections);
+        return problems;
+    }
+
+    private static double share(double rate, double total) {
+        return total > 0 ? rate / total : 0;
+    }
+
+    /** [e]'s rate in the harder mode: its own for it, else the normal one. */
+    private static double hardRateOf(Map<String, Object> e) {
+        return rateOf(e, e.get("hard_rate") == null ? "rate" : "hard_rate");
+    }
+
+    /** The rate [key] of a raid's entry; 0 when it has none or it does not read: never given. */
+    private static double rateOf(Map<String, Object> e, String key) {
+        try {
+            return e.get(key) == null ? 0 : ServerDropRates.rate(String.valueOf(e.get(key)));
+        } catch (NumberFormatException ex) {
+            return 0;
+        }
+    }
+
+    /** Whether the open raid gives any of its normal loot by the raider's points. */
+    private boolean usesPoints() {
+        return current.entries(Section.COMMON).stream().anyMatch(e -> e.get("points") != null);
+    }
+
+    /** "raids/Chambers_of_Xeric" as the raid's file names it, or by the file when it is missing. */
+    private String raidName(String link) {
+        try {
+            Object name = ServerDropFile.read(fileFor(link), link).top().get("raid");
+            if (name != null) return String.valueOf(name);
+        } catch (IOException | RuntimeException ignored) {
+            // Named by its file below; a missing one is marked where it is used.
+        }
+        return pretty(link.substring(ServerDropFile.RAIDS.length()));
+    }
+
+    /** Raid [link]'s uniques ("raids/Chambers_of_Xeric") on disk; none when it has no file. */
+    private List<Map<String, Object>> raidUniques(String link) {
+        try {
+            return ServerDropFile.read(fileFor(link), link).entries(Section.UNIQUES);
+        } catch (IOException | RuntimeException e) {
+            return List.of();
+        }
+    }
+
+    /** Each mystery box's symbol with the casket table that opens it, as the server pairs them. */
+    private Map<String, String> boxTables() throws IOException {
+        Map<String, String> out = new HashMap<>();
+        for (String name : names("caskets")) {
+            try {
+                Object opens = ServerDropFile.read(fileFor(name), name).top().get("items");
+                if (opens instanceof List<?> l)
+                    for (Object box : l) out.putIfAbsent(String.valueOf(box), name);
+            } catch (RuntimeException ignored) {
+                // A file that does not parse opens nothing.
+            }
+        }
+        return out;
+    }
+
     /** What the named tables in [list] add up to. */
     private static double tableShare(List<Map<String, Object>> list) {
         double sum = 0;
         for (Map<String, Object> e : list) {
-            if (!ServerDropFile.isTable(e)) continue;
+            if (!isNamed(e)) continue;
             try {
                 sum +=
                         e.get("rate") == null
@@ -563,6 +710,10 @@ final class ServerDrops {
      */
     synchronized Map<String, Object> simulate(Map<String, Object> p) throws IOException {
         if (current == null) throw new Engine.Refused("No table is open");
+        if (current.kind().equals("raid"))
+            throw new Engine.Refused(
+                    "A raid's rewards depend on the party's points,"
+                            + " so they are not simulated here");
         if (current.kind().equals("shared"))
             throw new Engine.Refused(
                     "A shared table is rolled where a monster names it: simulate that monster");
@@ -634,6 +785,7 @@ final class ServerDrops {
                             + tablesShare();
             case TERTIARY -> "Each rolled on its own, every kill";
             case SHARED -> "Rolled where a monster names this table, at these rates";
+            case UNIQUES, COMMON, EXTRAS, BOXES -> "";
         };
     }
 
@@ -642,7 +794,7 @@ final class ServerDrops {
      */
     private String tablesShare() {
         List<Map<String, Object>> main = current.entries(Section.MAIN);
-        if (main.stream().noneMatch(ServerDropFile::isTable)) return "";
+        if (main.stream().noneMatch(ServerDrops::isNamed)) return "";
         double named = tableShare(main);
         if (named > 1 + SHARE_SLACK)
             return "; the tables add up to "
@@ -696,6 +848,9 @@ final class ServerDrops {
             case "group" -> label = "Table \"" + e.getOrDefault("name", "") + "\"";
             default -> {
                 itemId = itemOf(e);
+                boolean fresh = itemId != null && !inCache(itemId);
+                // A custom item made since the server last packed its cache.
+                m.put("fresh", fresh && customNames.containsKey(itemId));
                 String name = itemId == null ? null : nameFor(itemId);
                 label =
                         name != null && !name.isEmpty()
@@ -720,7 +875,9 @@ final class ServerDrops {
         // A noted drop shows the note's own picture, as the game does.
         boolean shownNoted =
                 itemId != null && Boolean.TRUE.equals(e.get("noted")) && hasNote(itemId);
-        m.put("iconId", shownNoted ? noteOf(itemId)[0] : itemId);
+        // One the cache does not have yet has no picture yet either.
+        boolean drawn = itemId != null && inCache(itemId);
+        m.put("iconId", shownNoted ? noteOf(itemId)[0] : drawn ? itemId : null);
         m.put("note", e.get("note"));
         m.put("when", e.get("when"));
         m.put("onKill", e.get("on_kill"));
@@ -781,7 +938,14 @@ final class ServerDrops {
                     return "No reward casket for this clue tier";
                 return null;
             }
-            case "table", "nothing", "talisman", "group" -> {
+            case "table" -> {
+                // A raid without a file, or with no uniques, is skipped (DropTables.entries).
+                return ServerDropFile.isRaid(e)
+                                && raidUniques(String.valueOf(e.get("table"))).isEmpty()
+                        ? "There is no raid \"" + e.get("table") + "\" with uniques in it"
+                        : null;
+            }
+            case "nothing", "talisman", "group" -> {
                 return null;
             }
             default -> {
@@ -798,13 +962,18 @@ final class ServerDrops {
                             + ")";
                 }
                 Integer id = byName != null ? byName : byId;
-                if (id == null || (itemIds != null && !itemIds.contains(id)))
+                if (id == null || (!inCache(id) && !customNames.containsKey(id)))
                     return "That item is not in the cache";
                 if (Boolean.TRUE.equals(e.get("noted")) && !hasNote(id))
                     return "Noted, but the item has no note";
                 return null;
             }
         }
+    }
+
+    /** Whether the packed cache has item [id]; true when it cannot be read. */
+    private boolean inCache(int id) {
+        return itemIds == null || itemIds.contains(id);
     }
 
     private Integer itemOf(Map<String, Object> e) {
@@ -854,6 +1023,8 @@ final class ServerDrops {
 
     private String nameFor(int id) {
         if (items == null) return null;
+        // A custom item the server has not packed yet goes by its own file.
+        if (!inCache(id)) return customNames.get(id);
         return names.computeIfAbsent(
                 id,
                 k -> {
@@ -874,7 +1045,11 @@ final class ServerDrops {
         }
         int rolls = e.get("rolls") instanceof Integer r ? r : 1;
         List<ServerDropRates.Entry> children = null;
-        if (e.get("drops") instanceof List<?> l) {
+        Object drops =
+                ServerDropFile.isRaid(e)
+                        ? raidUniques(String.valueOf(e.get("table")))
+                        : e.get("drops");
+        if (drops instanceof List<?> l) {
             children = new ArrayList<>();
             for (int i = 0; i < l.size(); i++) {
                 @SuppressWarnings("unchecked")
@@ -960,7 +1135,8 @@ final class ServerDrops {
                 case "add" -> {
                     Section s = section(p, "section");
                     Map<String, Object> e = itemFields(new LinkedHashMap<>(), intOf(p, "itemId"));
-                    if (s != Section.ALWAYS) e = ServerDropFile.with(e, "rate", DEFAULT_RATE);
+                    if (s != Section.ALWAYS)
+                        e = ServerDropFile.with(e, "rate", firstRate(s, table(p, "table")));
                     Object at = p.get("index");
                     current.insertEntry(
                             s,
@@ -982,6 +1158,7 @@ final class ServerDrops {
                             at instanceof Number a ? a.intValue() : Integer.MAX_VALUE);
                 }
                 case "addTable" -> addTable(Json.str(p, "name"), Json.str(p, "rate"));
+                case "addRaid" -> addRaid(Json.str(p, "raid"));
                 case "tableSet" ->
                         setTable(intOf(p, "table"), Json.str(p, "field"), Json.str(p, "value"));
                 case "rolls" -> current.setRolls(rollsValue(Json.str(p, "value")));
@@ -1012,7 +1189,42 @@ final class ServerDrops {
         current.insertEntry(Section.MAIN, Integer.MAX_VALUE, t);
     }
 
+    /**
+     * A raid's uniques as a table of the open mystery box's, at what its other tables leave of 100%
+     * (all of it when they leave nothing: the tables are then scaled down together).
+     */
+    private void addRaid(String link) {
+        if (!current.sections().contains(Section.MAIN))
+            throw new IllegalArgumentException("Only a main table holds a raid's uniques");
+        if (link == null || !link.startsWith(ServerDropFile.RAIDS) || raidUniques(link).isEmpty())
+            throw new IllegalArgumentException("That raid has no uniques");
+        double left = 1 - tableShare(current.entries(Section.MAIN));
+        Map<String, Object> t = new LinkedHashMap<>();
+        t.put("table", link);
+        t.put("rate", left > SHARE_SLACK ? percent(left) : "100%");
+        current.insertEntry(Section.MAIN, Integer.MAX_VALUE, t);
+    }
+
+    /**
+     * The rate a drop starts at when it is added to [s]: in a raid's list one is picked from, the
+     * last one's, as likely as it; a box's own start; else the wiki's 1/128.
+     */
+    private String firstRate(Section s, int table) {
+        if (s == Section.BOXES) return BOX_RATE;
+        if (s != Section.UNIQUES && s != Section.COMMON) return DEFAULT_RATE;
+        List<Map<String, Object>> list = current.entries(s, table);
+        Object last = list.isEmpty() ? null : list.get(list.size() - 1).get("rate");
+        return last == null ? DEFAULT_RATE : String.valueOf(last);
+    }
+
     private void setTable(int table, String field, String value) {
+        if (ServerDropFile.isRaid(current.entries(Section.MAIN).get(table))) {
+            // A raid's uniques are an entry of one line: only its chance is this file's to set.
+            if (!"rate".equals(field))
+                throw new IllegalArgumentException("A raid's uniques go by the raid's name");
+            set(Section.MAIN, -1, table, "rate", chance(value));
+            return;
+        }
         switch (field == null ? "" : field) {
             case "name" -> current.setTableField(Section.MAIN, table, "name", tableName(value));
             case "rate" -> current.setTableField(Section.MAIN, table, "rate", chance(value));
@@ -1048,10 +1260,26 @@ final class ServerDrops {
         String v = value == null ? "" : value.trim();
         Map<String, Object> next =
                 switch (field == null ? "" : field) {
-                    case "rate" -> {
+                    case "points" -> {
+                        if (v.isEmpty()) yield ServerDropFile.with(e, "points", null);
+                        if (!v.matches("[\\d,]+") || Integer.parseInt(v.replace(",", "")) < 1)
+                            throw new IllegalArgumentException(
+                                    "The points for one of it is a number, 1 or more");
+                        // By points or a set amount, not both: the server goes by the points.
+                        yield ServerDropFile.with(
+                                ServerDropFile.with(e, "amount", null),
+                                "points",
+                                Integer.parseInt(v.replace(",", "")));
+                    }
+                    case "rate", "hard_rate" -> {
                         if (s == Section.ALWAYS)
                             throw new IllegalArgumentException(
                                     "An always drop has no rate: it drops every kill");
+                        String other = field.equals("rate") ? "hard_rate" : "rate";
+                        // In a raid with a harder mode, an entry may have a rate for one only.
+                        boolean hasHard = current.top().get("hard") != null;
+                        if (v.isEmpty() && hasHard && e.get(other) != null)
+                            yield ServerDropFile.with(e, field, null);
                         try {
                             ServerDropRates.rate(v);
                         } catch (NumberFormatException ex) {
@@ -1059,7 +1287,7 @@ final class ServerDrops {
                                     "A rate is written as the wiki writes it, a/b: 5/128, 1/2,500,"
                                             + " or as a percentage: 8%");
                         }
-                        yield ServerDropFile.with(e, "rate", v);
+                        yield ServerDropFile.with(e, field, v);
                     }
                     case "amount" -> {
                         if (v.isEmpty() || v.equals("1"))
@@ -1240,16 +1468,26 @@ final class ServerDrops {
     synchronized Map<String, Object> portrait() throws IOException {
         if (current == null || items == null) return Map.of();
         java.awt.image.BufferedImage art = null;
+        Map<String, Object> subject = null;
         Map<String, Object> top = current.top();
-        if (current.kind().equals("casket")) {
+        if (current.kind().equals("raid")) {
+            // Its rarest unique, the last of them where some are equally rare.
+            Map<String, Object> rarest = null;
+            for (Map<String, Object> e : current.entries(Section.UNIQUES))
+                if (skipped(e) == null
+                        && (rarest == null || rateOf(e, "rate") <= rateOf(rarest, "rate")))
+                    rarest = e;
+            Integer item = rarest == null ? null : itemOf(rarest);
+            art = com.ucm.drops.DropArt.box(item, items, icons, PORTRAIT);
+            if (art != null) subject = Drops.subject(Browser.Kind.ITEMS, List.of(item));
+        } else if (current.kind().equals("casket")) {
             Integer opened = openedFrom();
             String tier = tableName().toLowerCase();
-            art =
-                    com.ucm.drops.DropArt.box(
-                            opened != null ? opened : objs.get(CASKETS.getOrDefault(tier, "")),
-                            items,
-                            icons,
-                            PORTRAIT);
+            Integer item = opened != null ? opened : objs.get(CASKETS.getOrDefault(tier, ""));
+            // A box the server has not packed yet has no picture.
+            if (item != null && !inCache(item)) item = null;
+            art = com.ucm.drops.DropArt.box(item, items, icons, PORTRAIT);
+            if (art != null) subject = Drops.subject(Browser.Kind.ITEMS, List.of(item));
         } else if (top.get("npcs") instanceof List<?> l) {
             List<Integer> ids = new ArrayList<>();
             for (Object n : l) {
@@ -1257,6 +1495,7 @@ final class ServerDrops {
                 if (id != null) ids.add(id);
             }
             art = com.ucm.drops.DropArt.npc(ids, npcDefs, items, textures, PORTRAIT);
+            subject = Drops.subject(Browser.Kind.NPCS, ids);
         }
         if (art == null) return Map.of();
         java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
@@ -1266,7 +1505,9 @@ final class ServerDrops {
                 "data:image/png;base64,"
                         + java.util.Base64.getEncoder().encodeToString(bytes.toByteArray()),
                 "name",
-                current.name);
+                current.name,
+                "subject",
+                subject);
     }
 
     // --- the drop rate the in-game column shows --------------------------------------------

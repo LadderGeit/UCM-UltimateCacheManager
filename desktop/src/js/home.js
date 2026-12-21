@@ -1,56 +1,39 @@
-// The home screen: your cache first, then every editor as a card.
+// The home screen: the editors in a list, and beside it one large picture of the
+// one pointed at - what it had open last, drawn large (lastopened.js), so the
+// page is always about your own work. It opens on the editor you worked in last.
 //
-// The pictures are the cache's own - the map around the region you last
-// opened, the login screen your players see, item icons drawn the way the
-// client draws them - rendered by the engine and faded in when ready. Each
-// editor has a colour of its own, used for its card's picture and its figures;
-// gold stays what it is everywhere else in the app, the colour of an action.
+// The picture is the only thing on the page with a colour of its own. Before
+// this the map filled the whole window behind everything, where it was magnified
+// to fit and its hard edges showed (2026-12-17).
 
-import { h, ico, clear, shortPath } from './dom.js';
-import { state, call, status, on } from './state.js';
+import { h, ico, clear } from './dom.js';
+import { state, call, status, on, cachePath, usesPacked } from './state.js';
+import { lastOpened, lastEditor } from './lastopened.js';
+import { definitionPicture } from './pictures.js';
+import { SHOWPIECES } from './game.js';
 import * as Views from './views.js';
 import * as Updates from './updates.js';
 
-/** The item card's picture is a row of this many inventory slots. */
-const ART_SLOTS = 8;
-/** A drop bar's width in percent: the rarest is at least MIN, and the scale spans SPAN with HEADROOM on the log. */
-const BAR = { FULL: 100, MIN: 6, SPAN: 88, HEADROOM: 0.5 };
-
-const n = v => v == null ? '-' : Number(v).toLocaleString('en-GB');
-const BROWSER = 'browser';
-
-/** Whether the editors read a packed cache, which changes what some of them are for. */
-const packedCache = () => !!(state.settings && state.settings.packed && state.settings.packed.use && state.settings.packed.path);
-
-// Identity colour, the figure the card shows, what its picture is, and (packed) its description with a packed cache.
-const META = {
-  'map-editor': { hue: '#4fb286', art: 'world', stat: s => s.regions != null && `${n(s.regions)} regions` },
-  'interface-editor': { hue: '#9580f2', art: 'interface', stat: s => s.widgets != null && `${n(s.widgets)} widgets` },
-  'item-editor': { hue: '#e39b4d', art: 'items', stat: s => s.items != null && `${n(s.items)} items` },
-  'npc-editor': { hue: '#a8b956', art: 'npcs', stat: () => null },
-  'drop-table-editor': { hue: '#e5695d', art: 'drops', stat: s => s.dropTables != null && (s.worlds == null ? `${n(s.dropTables)} tables`
-    : `${n(s.dropTables)} tables · ${s.worlds} ${s.worlds === 1 ? 'world' : 'worlds'}`),
-    // The engine's description is the TOML cache's editor (weights, eco and pvp folders); a packed cache's server
-    // keeps its tables as the wiki writes them, and its editor is another page (serverdrops.js).
-    packed: 'Edit the server\'s drop tables and see every drop\'s chance per kill, at the wiki\'s rates and as the server rolls them at a drop rate. Shared tables and clue caskets open from the drops that name them.' },
-  'login-editor': { hue: '#4f9fe3', art: 'login', stat: () => null },
-  'browser': { hue: '#3fb6c2', art: 'browser', stat: s => s.objects != null && `${n(s.objects)} objects · ${n(s.npcs)} npcs` },
-  'model-viewer': { hue: '#d07ab8', art: 'models', stat: () => null },
-  'shop-editor': { hue: '#d4b04c', art: 'shop', stat: () => null },
-};
-// The World Editor leads: it is where most of the time goes, and its picture is the widest.
-// Nine editors in rows of four: three cards span two columns, so each of the three rows is full
-// (2+1+1, 1+2+1, 2+1+1) and the whole list fits on one screen.
-const WIDE = new Set(['map-editor', 'drop-table-editor', 'login-editor']);
-const ORDER = ['map-editor', 'interface-editor', 'item-editor', 'npc-editor', 'drop-table-editor', 'browser', 'login-editor', 'model-viewer', 'shop-editor'];
+const BROWSER = 'browser', WORLD = 'map-editor', LOGIN = 'login-editor';
 
 let root = null;
 
+// The page's parts are kept across renders and filled again, so that a redraw takes nothing
+// away from under the pointer, and a picture only fades in when it is another one.
+const head = h('header.home-cache'), list = h('nav.home-list', { 'aria-label': 'Editors' });
+const notes = h('div.home-notes');
+const pictures = h('div.home-pictures'), say = h('div.home-say');
+const stage = h('section.home-stage', pictures, say);
+const page = h('div.home', h('div.home-side', head, list), h('div.home-main', notes, stage));
+
 export function mount(view) {
   root = view;
+  root.append(page);
   render();
   on('changed', render);
   on('packed', paintPacked);
+  on('lastopened', paintStage);
+  on('worked', editor => point(editor));
 }
 
 // The packed cache banner: one element kept across renders and redrawn alone while a build runs.
@@ -75,41 +58,35 @@ function paintPacked() {
 function render() {
   if (!root) return;
   const s = state;
-  clear(root).append(h('div.home', hero(s), banners(s), editors(s)));
+  clear(head).append(...cacheHead(s));
+  clear(notes).append(...banners(s));
+  paintList(s);
+  paintStage();
 }
 
-// --- the cache, across the top -------------------------------------------------------
+// --- the cache ----------------------------------------------------------------------------
 
-function hero(s) {
-  const sum = s.summary;
-  const art = s.art && s.art.world;
-  // With a packed cache in use, that is the cache: its view lives in UCM's own app data, which says nothing.
-  const packed = s.settings && s.settings.packed && s.settings.packed.use && s.settings.packed.path;
-  const cache = packed || (s.settings && s.settings.cache);
-  const stats = sum && sum.resolved ? [
-    ['Items', sum.items], ['NPCs', sum.npcs], ['Objects', sum.objects], ['Regions', sum.regions],
-    sum.widgets != null ? ['Widgets', sum.widgets] : null,
-  ].filter(Boolean) : [];
+const openSettings = () => import('./settings.js').then(m => m.show());
 
-  return h('section.hero', { class: art ? 'has-art' : null },
-    art ? h('img.hero-art', { src: art.image, alt: '', draggable: 'false' }) : h('div.hero-art.pattern'),
-    h('div.hero-shade'),
-    h('div.hero-body',
-      h('div.kicker', packed ? 'Packed cache' : cache ? 'Your cache' : 'Welcome'),
-      h('h1.display', sum && sum.resolved ? sum.server : cache ? 'Reading cache…' : 'Choose a cache folder'),
-      cache
-        ? h('div.hero-path.selectable', { title: cache },
-            h('span.dot', { class: packed ? (s.packed && s.packed.phase === 'failed' ? 'warn' : 'ok')
-              : s.cacheVerdict && s.cacheVerdict.state === 'set' ? 'ok' : 'warn' }),
-            shortPath(cache), sum && sum.layers ? h('span.faint', ` · ${sum.layers} layers`) : null,
-            h('button.link.change', { onclick: () => import('./settings.js').then(m => m.show()) }, 'Change'))
-        : h('p.hero-lead', 'Choose the folder your cache is dumped to - the one that holds 0_jagex - and every editor reads from it.'),
-      stats.length
-        ? h('dl.stats', stats.map(([label, value]) => h('div.stat', h('dt', label), h('dd.display', n(value)))))
-        : cache ? null
-          : h('button.btn.primary.big', { onclick: () => import('./settings.js').then(m => m.show()) }, ico('folder'), 'Choose cache')),
-    art ? h('div.hero-caption', ico('map-editor'),
-      art.remembered ? `Around ${art.centre}` : `Around ${art.centre}, Lumbridge`) : null);
+function cacheHead(s) {
+  const cache = cachePath();
+  // Before the engine has answered, or when it could not start, nothing is known about a cache yet.
+  if (!s.settings) return [h('h1.display', 'Ultimate Cache Manager')];
+  if (!cache) {
+    return [
+      h('h1.display', 'Choose a cache folder'),
+      h('p.home-lead', 'A server with a packed cache, or a TOML cache: the folder that holds 0_jagex.'),
+      h('button.btn.primary.big', { onclick: openSettings }, ico('folder'), 'Choose cache')];
+  }
+  const sum = s.summary, packed = usesPacked();
+  const good = packed ? !(s.packed && s.packed.phase === 'failed') : s.cacheVerdict && s.cacheVerdict.state === 'set';
+  const kind = packed ? 'Packed cache' : sum && sum.layers ? `TOML cache · ${sum.layers} ${sum.layers === 1 ? 'layer' : 'layers'}` : 'TOML cache';
+  return [
+    h('h1.display', sum && sum.resolved ? sum.server : 'Reading cache…'),
+    h('div.home-source',
+      h('span.dot', { class: good ? 'ok' : 'warn' }),
+      h('span', { title: cache }, kind),
+      h('button.link', { onclick: openSettings }, 'Change'))];
 }
 
 function banners(s) {
@@ -141,96 +118,32 @@ function banners(s) {
 
 // --- the editors ----------------------------------------------------------------------
 
-function editors(s) {
-  if (!s.editors) return null;
-  const byId = new Map(s.editors.map(e => [e.id, e]));
-  const ordered = [...ORDER.map(id => byId.get(id)).filter(Boolean),
-    ...s.editors.filter(e => !ORDER.includes(e.id))];
-  return h('section.editors',
-    h('div.editors-head', h('h2.display', 'Editors')),
-    h('div.grid', ordered.map(e => card(e, s))));
-}
+let shown = null;               // the editor the picture is of
+const rows = new Map();         // editor id -> its row in the list
+let listed = null;              // the editors the rows are of
 
-function card(e, s) {
-  const meta = META[e.id] || { hue: '#8a8f98', art: 'shop', stat: () => null };
-  const soon = !e.available;
-  const stat = !soon && s.summary && s.summary.resolved ? meta.stat(s.summary) : null;
-  const el = h('button.ecard', {
-    class: [soon ? 'soon' : null, WIDE.has(e.id) ? 'wide' : null].filter(Boolean).join(' ') || null,
-    disabled: soon,
-    onclick: () => openEditor(e),
-  },
-    art(meta.art, s),
-    h('div.ecard-body',
-      h('div.ecard-title', h('span.glyph', ico(e.id)), h('h3.display', e.title),
-        soon ? h('span.tag', 'Coming soon') : h('span.tag.new', 'New')),
-      h('p', packedCache() && meta.packed ? meta.packed : e.description),
-      h('div.ecard-foot',
-        stat ? h('span.figure', h('span.swatch'), stat) : h('span'),
-        soon ? null : h('span.go', 'Open', ico('arrow')))));
-  el.style.setProperty('--hue', meta.hue);
-  return el;
-}
-
-// The picture at the top of each card.
-function art(kind, s) {
-  const a = s.art || {};
-  switch (kind) {
-    case 'world':
-      return h('div.art.photo', a.world ? h('img', { src: a.world.image, alt: '', draggable: 'false' }) : h('div.art-wait'));
-    case 'login':
-      return h('div.art.photo', a.login ? h('img', { src: a.login.image, alt: '', draggable: 'false' }) : h('div.art-wait'));
-    case 'items': {
-      const icons = (a.items || []).slice(0, ART_SLOTS);
-      return h('div.art.inventory',
-        h('div.slots', Array.from({ length: ART_SLOTS }, (_, i) => h('span.slot',
-          icons[i] ? h('img', { src: icons[i].image, alt: '', title: `Item ${icons[i].id}`, draggable: 'false' }) : null))));
-    }
-    case 'interface':
-      return h('div.art.sketch',
-        h('div.iface',
-          h('div.iface-bar', h('span'), h('span.x')),
-          h('div.iface-body', h('div.iface-side', h('i'), h('i'), h('i')), h('div.iface-main', h('i.wide'), h('i'), h('i'), h('i.sel')))));
-    case 'drops': {
-      // A real table from your cache: its commonest drop down to its rarest,
-      // the bars on a log scale so a 1 in 11,600 still shows.
-      const d = a.drops;
-      if (!d) return h('div.art.sketch', a.world || a.items ? null : h('div.art-wait'));
-      const logs = d.rows.map(r => -Math.log10(r.chance));
-      const most = Math.max(...logs, 1);
-      return h('div.art.sketch.table-art',
-        h('div.chances', d.rows.map((r, i) => {
-          const bar = h('span.bar');
-          bar.style.setProperty('--w', Math.max(BAR.MIN, Math.round(BAR.FULL - (logs[i] / (most + BAR.HEADROOM)) * BAR.SPAN)) + '%');
-          return h('div.chance', h('span.name', { title: r.name }, r.name), bar, h('span.odds', r.oneIn.replace('1 in ', '1/')));
-        })),
-        h('div.art-caption', `${d.table} · ${d.from || `from your ${d.world} tables`}`));
-    }
-    case 'npcs':
-      // The client's right-click menu on an npc, which is most of what the NPC Manager changes.
-      return h('div.art.sketch.npcs-art',
-        h('div.gamemenu',
-          h('div.gm-head', 'Choose Option'),
-          h('div.gm-row', 'Attack', h('span.gm-npc', ' Goblin'), h('span.gm-lvl', '  (level-12)')),
-          h('div.gm-row', 'Talk-to', h('span.gm-npc', ' Goblin'), h('span.gm-lvl', '  (level-12)')),
-          h('div.gm-row', 'Walk here'),
-          h('div.gm-row', 'Examine', h('span.gm-npc', ' Goblin'), h('span.gm-lvl', '  (level-12)'))));
-    case 'browser':
-      return h('div.art.sketch',
-        h('div.search', h('div.search-box', ico('browser'), h('span', 'dragon')),
-          ['Dragon scimitar', 'Green dragon', 'Dragon chest'].map(t => h('div.result', h('span.pip'), h('span', t)))));
-    case 'models':
-      return h('div.art.sketch.models-art',
-        h('div.search', h('div.search-box', ico('folder'), h('span', 'Models')),
-          ['dragon_sword.dat', 'guard_body.dat', 'castle_gate.dat'].map(t => h('div.result', h('span.pip'), h('span', t)))),
-        h('span.models-cube', ico('cube')));
-    case 'shop':
-      return h('div.art.sketch',
-        h('div.chances.prices', [['Rune platebody', '65,000'], ['Lobster', '150'], ['Law rune', '240']].map(([name, price]) =>
-          h('div.chance', h('span.name', name), h('span.dots'), h('span.odds', price)))));
-    default:
-      return h('div.art.sketch.muted');
+/** The editors in the engine's order, kept until there are others: the engine sends a new list when it is asked again. */
+function paintList(s) {
+  const ids = (s.editors || []).map(e => e.id).join();
+  if (ids === listed) return;
+  listed = ids;
+  rows.clear();
+  for (const e of s.editors || []) {
+    rows.set(e.id, h('button.home-editor', {
+      disabled: !e.available,
+      'aria-description': e.description,
+      onclick: () => openEditor(e),
+      onmouseenter: () => point(e.id), onfocus: () => point(e.id),
+    }, ico(e.id), h('span', e.title)));
   }
+  clear(list).append(...rows.values());
+}
+
+/** Shows editor [id]'s picture. It stays when the pointer goes on to the picture itself, or off the list. */
+function point(id) {
+  if (id === shown) return;
+  shown = id;
+  paintStage();
 }
 
 async function openEditor(e) {
@@ -241,4 +154,99 @@ async function openEditor(e) {
     return;
   }
   await Views.show(e.id);
+}
+
+// --- the picture ------------------------------------------------------------------------
+
+const layers = new Map();       // editor id -> the element its picture is in, which fades in and out
+let said = null;                // what the words on the stage are for
+
+function paintStage() {
+  const editors = state.editors || [];
+  // With nothing opened yet it starts on the first example, which is a better first look than a flat map.
+  const start = lastEditor() || Object.keys(SHOWPIECES)[0];
+  const e = editors.find(x => x.id === shown) || editors.find(x => x.id === start) || editors[0];
+  stage.hidden = !e;
+  if (!e) return;
+  shown = e.id;
+  const p = pictureOf(e.id);
+  if (!layers.has(e.id)) {
+    const layer = h('div.home-picture');
+    layers.set(e.id, layer);
+    pictures.append(layer);
+    // Drawn out first, or an element put in as it will be has nothing to fade in from.
+    layer.getBoundingClientRect();
+  }
+  fill(layers.get(e.id), e, p);
+  for (const [id, layer] of layers) layer.classList.toggle('on', id === e.id);
+  for (const [id, row] of rows) row.classList.toggle('on', id === e.id);
+
+  const words = JSON.stringify([e.id, p.name, p.ref]);
+  if (words === said) return;
+  said = words;
+  clear(say).append(
+    h('div', h('h2.display', e.title), h('p', e.description)),
+    ...(p.name ? [h('button.home-last', { title: `Open in the ${e.title}`, onclick: () => reopen(e, p) }, `Last opened: ${p.name}`)] : []));
+}
+
+/** Puts picture [p] of editor [e] in its [layer], unless it is there already. */
+function fill(layer, e, p) {
+  const src = p.waiting ? 'waiting' : p.src || 'icon';
+  if (layer.dataset.of === src.slice(-PICTURE_KEY) + src.length) return;
+  layer.dataset.of = src.slice(-PICTURE_KEY) + src.length;
+  layer.classList.toggle('map', !!p.map);
+  clear(layer);
+  if (p.waiting) return;
+  // Not for the keyboard, which has the row and the line under the picture for the same.
+  layer.append(p.src
+    ? h('img', { src: p.src, alt: '', draggable: 'false', onclick: () => reopen(e, pictureOf(e.id)) })
+    : ico(e.id));
+}
+
+/** Two pictures are told apart by this much of the end of their data and its length. */
+const PICTURE_KEY = 48;
+
+/**
+ * What to show for editor [id]: { src, map, name, ref, waiting }. Without a src it is the editor's icon;
+ * [map] is a drawn map, which fills the stage where a picture stands on it; [waiting] is for one being drawn.
+ */
+function pictureOf(id) {
+  const last = lastOpened(id);
+  if (id === WORLD) {
+    // Until the World Editor has left its 3D view: the map around the region, or around Lumbridge before
+    // one was ever opened. The map drawn before can still be the last region's, for a few seconds.
+    const map = state.art && state.art.world;
+    if (last && last.picture) return { src: last.picture, name: last.name, ref: last.ref };
+    if (last) return { name: last.name, ref: last.ref, ...(map && map.centre === last.ref.region ? { src: map.image, map: true } : {}) };
+    return map ? { src: map.image, map: true, name: map.opened ? `region ${map.centre}` : null } : {};
+  }
+  return last ? { src: last.picture, name: last.name, ref: last.ref } : example(id);
+}
+
+const examples = new Map();     // editor id -> its example as pictureOf's, for the cache they were drawn from
+let examplesOf = null;
+
+/** Something from the cache for an editor nothing was opened in yet, asked for the first time it is shown. */
+function example(id) {
+  const cache = cachePath(), building = state.packed && state.packed.phase === 'building';
+  if (!cache || building || !(id === LOGIN || SHOWPIECES[id])) return {};
+  const from = `${cache} ${state.packed ? state.packed.phase : ''}`;
+  if (examplesOf !== from) { examples.clear(); examplesOf = from; }
+  if (!examples.has(id)) {
+    examples.set(id, { waiting: true });
+    const drawn = id === LOGIN ? call('login.picture').then(p => p.image) : definitionPicture(SHOWPIECES[id].kind, SHOWPIECES[id].ids);
+    drawn.catch(() => null).then(src => {
+      if (examplesOf !== from) return;
+      examples.set(id, { src });
+      paintStage();
+    });
+  }
+  return examples.get(id);
+}
+
+/** Opens editor [e] on what its picture is of. An example is only a picture: the editor opens as it does from the list. */
+async function reopen(e, p) {
+  if (!p.ref) return openEditor(e);
+  if (e.id === BROWSER) return window.desktop.openBrowser(p.ref);
+  return Views.show(e.id, p.ref);
 }

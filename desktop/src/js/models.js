@@ -16,6 +16,7 @@ import { call, status } from './state.js';
 import { createTurntable } from './modelgl.js';
 import { createPlayer } from './animplayer.js';
 import { b64 } from './itemgl.js';
+import { modelPicture } from './pictures.js';
 import * as Dialog from './dialog.js';
 
 const ROW = 24;
@@ -490,7 +491,7 @@ export function mount(root) {
   // --- start ----------------------------------------------------------------------
 
   renderEmpty();
-  (async () => {
+  const loaded = (async () => {
     try {
       const st = await call('models.state');
       canMake = !!st.objects;
@@ -510,6 +511,16 @@ export function mount(root) {
     },
     shown() {
       if (!folder) openBtn.focus();
+    },
+    last: () => preview && selected != null && {
+      name: selected.slice(selected.lastIndexOf('/') + 1), ref: { folder, name: selected }, picture: modelPicture(preview.model),
+    },
+    /** Opens the model [name] of the folder [from], from a link elsewhere: the home screen's. */
+    async goTo({ folder: from, name }) {
+      await loaded;
+      if (folder !== from) await openFolder(from);
+      const at = shown.findIndex(i => models[i].name === name);
+      if (folder === from && at >= 0) moveTo(at);
     },
   };
 }

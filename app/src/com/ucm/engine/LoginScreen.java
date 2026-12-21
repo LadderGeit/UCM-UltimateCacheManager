@@ -412,6 +412,13 @@ final class LoginScreen {
         return Map.of("message", "Written to " + file.getName(), "file", file.getAbsolutePath());
     }
 
+    /** The composed screen for the home screen's picture of this editor. */
+    synchronized Map<String, Object> picture() throws IOException {
+        need();
+        if (screen.background() == null) throw new Engine.Refused("This cache has no login screen");
+        return Map.of("image", png(screen.render()));
+    }
+
     // --- the client jar -----------------------------------------------------------------------
 
     /** How many lines are waiting to be applied, and which jar to offer first. */

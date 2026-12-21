@@ -1,12 +1,11 @@
+0.8.6:
+- New home screen: every editor is listed on the left, with a large picture of what you last had open in it. Click "Last opened" to go straight back to it
+- Added a Raids tab to the Drop Table Editor: view and edit each raid's uniques, normal loot, extras and mystery boxes (packed cache only)
+- Added "Add raid" to mystery boxes in the Drop Table Editor: adds a raid's uniques to the box, always at the same odds as the raid's own chest
+- Custom items the server hasn't packed yet are now marked as new in the Drop Table Editor, instead of as skipped
+- Fixed white recolours turning yellow in the shade. For items you already recoloured, pick white again and save
+
 0.8.5:
 - Text in the Interface Editor now wraps over several lines
 - Fixed custom npcs that give their animations by name not opening in the NPC Manager
 - Mystery boxes in the Drop Table Editor now always show and simulate their own rates, without the server's drop rate boost
-
-0.8.4:
-- Added .cs2 script drawing to the Interface Editor: the window frame (with its title and close button) and the stone buttons now show on the artboard: on_load, on_mouse_over, on_mouse_leave, ...
-- Added a Scripts card to the Interface Editor: View and edit a component's scripts, and selecting a button's label shows the scripts of the button underneath it
-- Text alignment in the Interface Editor is now a row of icons
-- The click mask is now a list of clicks you tick on or off, instead of a number to work out
-- New interfaces and ones that stretch to fit the screen are now shown at 512 x 334, the size of the game screen.
-- Added a tooltip explaining Line height

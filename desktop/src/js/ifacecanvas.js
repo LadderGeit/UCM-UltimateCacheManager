@@ -204,6 +204,7 @@ export function createCanvas(host, events) {
 
   let doc = null, byId = new Map(), children = new Map();
   let sprites = new Map(), fonts = new Map();
+  const tiles = new WeakMap();      // a tiled sprite's element -> its artwork, which picture() draws (a background cannot be)
   const options = { showHidden: false, outlines: false };
   const elements = new Map();       // id -> its element
   const drawnEls = new Map();       // id -> the layer its scripts' pieces are drawn in
@@ -396,6 +397,8 @@ export function createCanvas(host, events) {
         inner.style.setProperty('background-image', `url("${art.uri}")`);
         inner.style.setProperty('background-size', `${art.w}px ${art.h}px`);
         inner.classList.add('tiled');
+        if (!art.img) { art.img = new Image(); art.img.src = art.uri; }
+        tiles.set(inner, art);
       } else {
         // Scaled to the component, as the client scales a sprite that does not tile.
         const img = document.createElement('img');
@@ -414,6 +417,58 @@ export function createCanvas(host, events) {
       if (w >= LABEL_MIN.W && h >= LABEL_MIN.H) inner.textContent = 'spr ' + id;
     }
     own.append(inner);
+  }
+
+  /**
+   * The interface as a canvas at its own size: what is drawn on the artboard, without the board behind it, the
+   * selection, hidden components or the marks for missing sprites. Null without one. The elements carry their
+   * places as inline styles, so this reads the same with the view off the screen.
+   */
+  function picture() {
+    if (!doc) return null;
+    const out = document.createElement('canvas');
+    out.width = Math.max(1, doc.canvas.w);
+    out.height = Math.max(1, doc.canvas.h);
+    const g = out.getContext('2d');
+    g.imageSmoothingEnabled = false;
+    for (const el of content.children) paintElement(g, el, out.width, out.height);
+    return out;
+  }
+
+  /** One of the artboard's elements and what is in it, in a parent of [pw] by [ph], as the stylesheet lays it out. */
+  function paintElement(g, el, pw, ph) {
+    if (el.classList.contains('ic-ghost') || el.classList.contains('missing')) return;
+    const px = name => parseFloat(el.style.getPropertyValue(name));
+    const placed = el.matches('.ic-c, .ic-piece');
+    const w = placed ? px('width') : pw, h = placed ? px('height') : ph;
+    if (!(w > 0 && h > 0)) return;
+    g.save();
+    if (placed) g.translate(px('left'), px('top'));
+    if (el.matches('.ic-layer, .ic-own, .ic-drawn, .ic-piece')) { g.beginPath(); g.rect(0, 0, w, h); g.clip(); }
+    const style = el.style;
+    if (style.opacity) g.globalAlpha *= Number(style.opacity);
+    if (style.transform) {
+      g.translate(w / 2, h / 2);
+      const m = new DOMMatrix(style.transform);
+      g.transform(m.a, m.b, m.c, m.d, m.e, m.f);
+      g.translate(-w / 2, -h / 2);
+    }
+    const tile = el.classList.contains('tiled') && tiles.get(el);
+    if (tile) {
+      if (tile.img.complete && tile.img.naturalWidth) for (let y = 0; y < h; y += tile.h) for (let x = 0; x < w; x += tile.w) g.drawImage(tile.img, x, y, tile.w, tile.h);
+    } else if (style.backgroundColor) {
+      g.fillStyle = style.backgroundColor;
+      g.fillRect(0, 0, w, h);
+    }
+    const edge = /rgba?\([^)]*\)|#[0-9a-f]+/i.exec(style.boxShadow);
+    if (edge) {
+      g.strokeStyle = edge[0];
+      g.strokeRect(0.5, 0.5, w - 1, h - 1);
+    }
+    if (el.tagName === 'IMG') { if (el.complete && el.naturalWidth) g.drawImage(el, 0, 0, w, h); }
+    else if (el.tagName === 'CANVAS') g.drawImage(el, 0, 0);
+    else for (const child of el.children) paintElement(g, child, w, h);
+    g.restore();
   }
 
   // --- the view ---------------------------------------------------------------------
@@ -758,6 +813,7 @@ export function createCanvas(host, events) {
   return {
     setDoc,
     render,
+    picture,
     setSprites(map) { for (const [id, v] of map) sprites.set(id, v); render(); },
     hasSprite: id => sprites.has(id),
     setFonts(map) { fonts = map; render(); },

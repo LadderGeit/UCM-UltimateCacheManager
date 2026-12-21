@@ -137,7 +137,7 @@ function decode(m) {
 /**
  * A turntable in host. palette is the engine's (browser.palette), decoded.
  * Returns { setModel(sent | null, keepView), setFrames(frames | null, keepTime), setPaused(on), stepFrame(by), paused,
- * frame, resetView(), destroy() }.
+ * frame, resetView(), picture(side), destroy() }.
  */
 export function createTurntable(host, palette, scrollMillis) {
   const canvas = document.createElement('canvas');
@@ -322,7 +322,8 @@ export function createTurntable(host, palette, scrollMillis) {
   /**
    * Slides the model so what is drawn sits in the middle. An npc's origin is
    * at its feet, so centring on the origin would put its head off the top.
-   * Measured from the corners at the opening angle, once per model.
+   * Measured from the corners at the opening angle, once per model. Returns
+   * how much of the view it takes, its longer side in pixels.
    */
   function centre(w, h) {
     view.panX = view.panY = 0;
@@ -342,6 +343,7 @@ export function createTurntable(host, palette, scrollMillis) {
       view.panY = h / 2 - (minY + maxY) / 2;
     }
     view.centred = true;
+    return Math.max(maxX - minX, maxY - minY);
   }
 
   function resetView() {
@@ -374,11 +376,17 @@ export function createTurntable(host, palette, scrollMillis) {
       canvas.style.setProperty('width', `${w}px`);
       canvas.style.setProperty('height', `${h}px`);
     }
+    paint(w, h, r.width >= 2 && r.height >= 2);
+    if ((animates || (frames && !paused)) && !document.hidden) request();
+  }
+
+  /** Draws the model into the canvas as it is now sized, as a view of [w] by [h]; only clears it unless [visible]. */
+  function paint(w, h, visible) {
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.clearColor(0, 0, 0, 0);
     gl.clearDepth(1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    if (!model || !vertexCount || r.width < 2 || r.height < 2) return;
+    if (!model || !vertexCount || !visible) return;
     if (!view.centred) centre(w, h);
     stepFrames();
     const c = camera(w, h);
@@ -414,7 +422,19 @@ export function createTurntable(host, palette, scrollMillis) {
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.drawArrays(gl.TRIANGLES, 0, vertexCount);
     gl.bindVertexArray(null);
-    if ((animates || (frames && !paused)) && !document.hidden) request();
+  }
+
+  /**
+   * The model from its opening angle, filling a square of [side] pixels, for a view made only to draw it
+   * (pictures.js). It is this view's own canvas, which holds it only until the page is next drawn.
+   */
+  function picture(side) {
+    canvas.width = canvas.height = side;
+    view.zoom = 1;
+    view.zoom = side / centre(side, side);
+    centre(side, side);
+    paint(side, side, true);
+    return canvas;
   }
 
   // --- the pointer --------------------------------------------------------------------
@@ -465,6 +485,7 @@ export function createTurntable(host, palette, scrollMillis) {
     /** { at, count } of the animation playing, or null without one. */
     get frame() { return frames && frameTotal ? { at: indexAt(paused ? pausedAt : performance.now() - frameStart), count: frames.length } : null; },
     resetView,
+    picture,
     get animates() { return animates; },
     destroy() {
       alive = false;

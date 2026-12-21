@@ -5,11 +5,15 @@
 //   canLeave()  resolves false to keep the view open (unsaved work, and No)
 //   destroy()   it is being closed: let go of anything outside its element
 //   shown()     the view has come to the front
+//   last()      what it has open, for the home screen: { name, ref, picture }, or null (lastopened.js). Asked as
+//               another view comes to the front or the window closes, with this one still on screen; the picture
+//               can be a promise
 //   key(event)  a key press while it is in front; return true if handled
 //   event(name, data)  something the engine said
 //   goTo(args)  open what another view points at (show(id, args)), such as a drop table
 
 import { h, ico, clear, $ } from './dom.js';
+import * as LastOpened from './lastopened.js';
 
 const KINDS = {
   'drop-table-editor': { title: 'Drop Table Editor', load: () => import('./drops.js') },
@@ -49,6 +53,7 @@ export async function show(id, args = null) {
     const mod = await kind.load();
     open.set(id, { title: kind.title, el, ctl: mod.mount(el) });
   }
+  if (active !== id) leaving();
   active = id;
   for (const [key, v] of open) v.el.hidden = key !== id;
   render();
@@ -56,6 +61,27 @@ export async function show(id, args = null) {
   if (v.ctl && v.ctl.shown) v.ctl.shown();
   if (args && v.ctl && v.ctl.goTo) await v.ctl.goTo(args);
   return true;
+}
+
+/** How long closing the window waits for the last picture (ms). */
+const PICTURE_WAIT = 2000;
+
+let left = 0;   // the latest leave of any view: an earlier one's picture that comes later is out of date
+
+/** Keeps what the view in front has open, for the home screen, as the view goes. Done when its picture is. */
+async function leaving() {
+  const id = active, v = open.get(id);
+  if (!v || !v.ctl) return;
+  const mine = v.left = ++left;
+  LastOpened.worked(id);
+  try {
+    const last = v.ctl.last && v.ctl.last();
+    if (!last) return;
+    const picture = await Promise.resolve(last.picture).catch(() => null);
+    if (v.left === mine) LastOpened.keep(id, { ...last, picture });
+  } catch (err) {
+    console.warn('No picture of', id, err);   // the home screen keeps the one before
+  }
 }
 
 /**
@@ -74,6 +100,7 @@ export async function close(id) {
   if (!v || id === 'home') return true;
   commitTyping();
   if (v.ctl && v.ctl.canLeave && !(await v.ctl.canLeave())) return false;
+  if (active === id) leaving();
   // What the view holds outside its own element - window listeners, a graphics context - goes with it.
   if (v.ctl && v.ctl.destroy) v.ctl.destroy();
   v.el.remove();
@@ -91,6 +118,7 @@ export async function canQuit() {
     if (active !== id) await show(id);
     if (!(await v.ctl.canLeave())) return false;
   }
+  await Promise.race([leaving(), new Promise(done => setTimeout(done, PICTURE_WAIT))]);
   return true;
 }
 

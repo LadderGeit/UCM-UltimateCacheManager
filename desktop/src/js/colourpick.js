@@ -50,13 +50,23 @@ export function parseHex(text) {
  * weighted by how the eye sees the channels, so a near grey stays grey rather
  * than tipping into a hue. Index 0 is skipped: the client treats 0 as "no
  * colour" in places, and it draws the same black as other entries.
+ *
+ * White, grey and black are looked for among the unsaturated colours only. At
+ * the top of the lightness scale every hue is white, and the nearest to
+ * #FFFFFF was a fully saturated yellow (9215, #FFFFFD). The game shades a
+ * model by lowering the lightness alone, so a white ribbon was white where the
+ * light fell full on it and yellow everywhere else.
  */
 const EYE = { R: 3, G: 4, B: 2 };
+/** Channels no further apart than this are a grey: about the most the game's own greys are tinted (13 of 255). */
+const GREY_SPREAD = 12;
 
 export function nearest(palette, rgb) {
   const r = red(rgb), g = green(rgb), b = blue(rgb);
+  const grey = Math.max(r, g, b) - Math.min(r, g, b) <= GREY_SPREAD;
   let best = 1, bestD = Infinity;
   for (let i = 1; i < PALETTE_SIZE; i++) {
+    if (grey && sat(i)) continue;
     const c = palette[i];
     const dr = red(c) - r, dg = green(c) - g, db = blue(c) - b;
     const d = EYE.R * dr * dr + EYE.G * dg * dg + EYE.B * db * db;

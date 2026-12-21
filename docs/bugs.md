@@ -94,3 +94,14 @@ from 2,025 MB to 615 MB. The tables now hold their models weakly, and
 `Engine.handle` answers a request that throws an `Error`, so running out of
 memory shows a message instead of a frozen window. `Models3DMemoryTests` is
 the regression test.
+
+**White that turned yellow in the shade.** A part recoloured to white was
+white where the light fell full on it and yellow on every other side. The
+palette entry nearest to #FFFFFF was 9215: hue 8, saturation 7, lightness 127.
+At full lightness every hue is white, and that yellow's #FFFFFD is one step
+closer than the plain white's #FEFEFE. The client shades by lowering the
+lightness and keeps the hue and saturation, so 9215 goes to #FCE98F and then
+#D0B618, where the plain white (127) goes to #CEC7C6 and #908686. A colour
+picked or typed as white, grey or black now only matches unsaturated entries
+(`nearest` in `colourpick.js`). Recolours saved before that keep their yellow
+until they are given their white again.

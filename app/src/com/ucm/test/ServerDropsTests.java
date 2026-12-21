@@ -59,6 +59,7 @@ public final class ServerDropsTests {
         ratesReadAsTheWikiWritesThem();
         theServersRollingRules();
         namedTables();
+        raids();
         realFolder(args.length > 0 ? Path.of(args[0]) : null);
 
         System.out.println(passed + " passed, " + failures.size() + " failed");
@@ -438,6 +439,74 @@ public final class ServerDropsTests {
         double all = 0;
         for (double d : rolled.main) all += d;
         same("one reward an open", 1.0, all, 1e-12);
+    }
+
+    /** A raid's rewards, and a mystery box that holds its uniques. */
+    private static void raids() {
+        String raid =
+                String.join(
+                        "\n",
+                        "{",
+                        "  \"raid\": \"Chambers of Xeric\",",
+                        "  \"hard\": \"Challenge Mode\",",
+                        "  \"uniques\": {",
+                        "    \"about\": \"One of them\",",
+                        "    \"drops\": [",
+                        "      {\"obj\": \"scroll\", \"rate\": \"3/4\"},",
+                        "      {\"obj\": \"bow\", \"rate\": \"1/4\", \"hard_rate\": \"1/2\"}",
+                        "    ]",
+                        "  },",
+                        "  \"boxes\": {",
+                        "    \"about\": \"On top\",",
+                        "    \"drops\": []",
+                        "  }",
+                        "}",
+                        "");
+        ServerDropFile f = ServerDropFile.of("raids/Chambers_of_Xeric", raid);
+        same("a raid is a kind of its own", "raid", f.kind());
+        same(
+                "with its four lists",
+                List.of(Section.UNIQUES, Section.COMMON, Section.EXTRAS, Section.BOXES),
+                f.sections());
+        same("each saying how it is rolled", "One of them", f.about(Section.UNIQUES));
+        same("or nothing when the file does not", null, f.about(Section.EXTRAS));
+        f.setEntry(
+                Section.UNIQUES,
+                0,
+                ServerDropFile.with(f.entries(Section.UNIQUES).get(0), "hard_rate", "1/2"));
+        check(
+                "a rate for the harder mode goes beside the normal one",
+                f.fileText()
+                        .contains(
+                                "{\"obj\": \"scroll\", \"rate\": \"3/4\","
+                                        + " \"hard_rate\": \"1/2\"},"));
+        Map<String, Object> box = new LinkedHashMap<>();
+        box.put("obj", "cox_box");
+        box.put("rate", "1/100");
+        f.insertEntry(Section.BOXES, 0, box);
+        check(
+                "a box added to an empty list gets a line of its own",
+                f.fileText()
+                        .contains(
+                                "    \"drops\": [\n"
+                                        + "      {\"obj\": \"cox_box\", \"rate\": \"1/100\"}\n"
+                                        + "    ]"));
+
+        check(
+                "a box's table can be a raid's uniques",
+                ServerDropFile.isRaid(Map.of("table", "raids/Chambers_of_Xeric")));
+        check("a shared table is not", !ServerDropFile.isRaid(Map.of("table", "gem_drop_table")));
+        // The engine gives the raid's uniques as the entry's children, as the server does.
+        List<ServerDropRates.Entry> uniques =
+                List.of(
+                        new ServerDropRates.Entry(3 / 4.0, "item", null, 1, 0),
+                        new ServerDropRates.Entry(1 / 4.0, "item", null, 1, 1));
+        List<ServerDropRates.Entry> main =
+                List.of(new ServerDropRates.Entry(1, "table", "raids/x", 1, 0, uniques));
+        ServerDropRates.Chances c =
+                ServerDropRates.perKill(List.of(), List.of(), main, List.of(), 1, Map.of(), 1);
+        same("a box that is the raid's uniques gives one every open", 1.0, c.main[0], 1e-12);
+        same("at the raid's own odds", 1 / 4.0, c.tables.get(0)[1], 1e-12);
     }
 
     /**

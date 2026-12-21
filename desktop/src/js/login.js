@@ -785,6 +785,8 @@ export function mount(root) {
   return {
     canLeave: async () => { await queue; return true; },
     shown() { if (!loading) load(); },
+    // There is one login screen, so it needs no name; the home screen asks for its picture the same way before this was opened.
+    last: () => doc && doc.hasCache && { name: null, picture: call('login.picture').then(p => p.image) },
     key(e) {
       const typingIn = e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT');
       if (typingIn || !doc || !doc.hasCache) return false;

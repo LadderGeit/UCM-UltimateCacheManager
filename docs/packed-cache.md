@@ -93,12 +93,22 @@ containers of indexes 0, 1, 2 and 13. The decoding is RuneLite's cache library
   table at its chance, the main table's own drops share what the tables leave
   of 100% (shown in its header), and inside a table the rewards share it by
   their rates (five at 1/128: a fifth each), as the server rolls them.
+  The **Raids** tab holds what each raid gives (`data/drops/raids`, read by the
+  server's `RaidTables.kt`): its uniques, normal loot, extras and mystery boxes,
+  each list with how it is rolled in the file's own words, since the points, raid
+  level and mode rules are the raid's code. Uniques and normal loot show their
+  share of the list, extras and boxes their own chance, and a raid with a harder
+  mode its rate and chance there too. **Add raid** in a mystery box's main table
+  adds a raid's uniques as a table of their own, read from the raid's file
+  (`{"table": "raids/Chambers_of_Xeric", "rate": "1/1"}`), so the box always has
+  the chest's odds. A custom item the server has not packed yet is marked as new,
+  not as skipped.
   **Simulate** rolls the open table a number of times as the server does at the
   drop rate shown (`ServerDropRates.simulate`) and adds a column of how often
   each drop came out, marking any further from its worked-out chance than luck
   explains (4.5 standard deviations, the server's own `DropTables simulate`
-  line). Checked (`ServerDropsTests`) on a real data/drops: all 835
-  files read back byte for byte, and 4,255 edits each undo themselves exactly;
+  line). Checked (`ServerDropsTests`) on a real data/drops: all 846
+  files read back byte for byte, and 4,346 edits each undo themselves exactly;
   and against the server's own `DropTables chances` on 7 tables at 1x and 5x:
   every number agrees except the share of the rare drop table the comparison
   left out. Item search and icons come from the packed cache's items.

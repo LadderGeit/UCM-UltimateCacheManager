@@ -16,6 +16,7 @@ import { pick } from './itempicker.js';
 import { placePicker } from './worlddialogs.js';
 import { markDirty } from './views.js';
 import { stackText } from './game.js';
+import { stockPicture } from './pictures.js';
 
 const ID = 'shop-editor';
 // An index past the end of any list: the engine puts the item last.
@@ -656,6 +657,10 @@ export function mount(root) {
     shown() {
       // Settings may have moved the folder or the cache since: look again, unless a shop has unsaved changes.
       if (!st || !(doc && doc.dirty)) { st = null; loading = null; ensureLoaded(); }
+    },
+    last: () => doc && {
+      name: doc.title || doc.name, ref: { shop: doc.name },
+      picture: stockPicture((doc.items || []).map(it => it.itemId).filter(id => id != null)),
     },
     /** Opens shop [shop] (its file name), from a link elsewhere: the NPC Manager's shops. */
     async goTo({ shop }) {

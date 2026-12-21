@@ -2,6 +2,18 @@
 // edits them. The engine has the same numbers in GameUnits, Rgb, RsHsl and
 // MapFormat; these are the ones the page needs.
 
+/**
+ * What the home screen shows for an editor nothing was opened in yet: the King Black Dragon, an Armadyl
+ * godsword, an Abyssal demon and a Twisted bow, as a kind and ids for browser.preview. They have been in the
+ * game for years under these ids, and a cache without one shows the editor's icon instead.
+ */
+export const SHOWPIECES = {
+  'npc-editor': { kind: 'NPCS', ids: [239] },
+  'item-editor': { kind: 'ITEMS', ids: [11802] },
+  'drop-table-editor': { kind: 'NPCS', ids: [415] },
+  browser: { kind: 'ITEMS', ids: [20997] },
+};
+
 /** x, y and z per vertex. */
 export const AXES = 3;
 

@@ -598,7 +598,10 @@ export function createView(host, tables, { gizmo = true } = {}) {
   function size() {
     const r = host.getBoundingClientRect();
     const dpr = window.devicePixelRatio || 1;
-    const w = Math.max(1, Math.round(r.width)), h = Math.max(1, Math.round(r.height));
+    return sizeTo(Math.max(1, Math.round(r.width)), Math.max(1, Math.round(r.height)), dpr);
+  }
+
+  function sizeTo(w, h, dpr) {
     for (const c of [floor, glCanvas, over]) {
       if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) {
         c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
@@ -609,7 +612,11 @@ export function createView(host, tables, { gizmo = true } = {}) {
 
   function render() {
     queued = false;
-    const { w, h, dpr } = size();
+    paint(size());
+  }
+
+  /** Draws the three canvases at the size they now have. */
+  function paint({ w, h, dpr }) {
     const g = floor.getContext('2d');
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, w, h);
@@ -695,6 +702,33 @@ export function createView(host, tables, { gizmo = true } = {}) {
 
     if (gizmo) drawGizmo(o, cam, w, h, below);
     for (const fn of listeners) fn({ yan, xan, zan, below, zoom: state.zoom });
+  }
+
+  /**
+   * The model at its inventory icon's angle, filling a square of [side] pixels, for a view made only to draw
+   * it (pictures.js). It is this view's own canvas, which holds it only until the page is next drawn.
+   */
+  function picture(side) {
+    Object.assign(state, { yaw: 0, pitch: 0, zoom: 1, panX: 0, panY: 0 });
+    const { yan, xan, zan } = angles();
+    cam.set(mesh, yan, xan, zan, state.zoom, state.panX, state.panY, side, side);
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const f of drawn) {
+      for (let j = 0; j < CORNERS; j++) {
+        const v = mesh.faces[f * CORNERS + j] * AXES;
+        const [x, y] = cam.project(mesh.vertices[v], mesh.vertices[v + 1], mesh.vertices[v + 2]);
+        if (x < minX) minX = x; if (x > maxX) maxX = x;
+        if (y < minY) minY = y; if (y > maxY) maxY = y;
+      }
+    }
+    const across = Math.max(maxX - minX, maxY - minY);
+    if (across > 0) {
+      state.zoom = side / across;
+      state.panX = (side / 2 - (minX + maxX) / 2) * state.zoom;
+      state.panY = (side / 2 - (minY + maxY) / 2) * state.zoom;
+    }
+    paint(sizeTo(side, side, 1));
+    return glCanvas;
   }
 
   function drawGizmo(o, c, w, h, below) {
@@ -790,6 +824,7 @@ export function createView(host, tables, { gizmo = true } = {}) {
     state,
     setGrid(on) { grid = on; request(); },
     animate,
+    picture,
     faceAt,
     request,
     onFrame(fn) { listeners.add(fn); },

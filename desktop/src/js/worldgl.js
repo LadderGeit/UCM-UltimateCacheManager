@@ -44,6 +44,8 @@ const STRIP_VERTICES = 2 * CORNERS;
 /** How far a press may wander and still be a click rather than a drag (MapEditorPanel). */
 const CLICK_SLOP = 3;
 const MIN_ZOOM = 0.2, MAX_ZOOM = 8, ZOOM_STEP = 1.15;
+/** The pitch of a picture of a region (picture()), in degrees: lower than the opening view, so its buildings stand up. */
+const PICTURE_PITCH = 40;
 
 /** Surface3D.Projector's: the region's span with room for the pitch, and its limits. */
 const FIT_MARGIN = 1.45, FIT_MIN_ZOOM = 0.05, TINY = 1e-6, MIN_TAN = 0.05, MAX_DEPTH_PER_PIXEL = 64;
@@ -856,18 +858,22 @@ export function createScene(host, events) {
     gl.bindVertexArray(null);
   }
 
-  function render() {
+  /**
+   * Draws the view. [bare] draws only the open region and nothing of the editor's, on an empty background, and
+   * stops before the screen: picture() reads it from where it was drawn.
+   */
+  function render(bare = false) {
     queued = false;
     const began = statsOn ? performance.now() : 0;
     const w = Math.max(1, Math.round(cssW * dpr)), h = Math.max(1, Math.round(cssH * dpr));
-    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    if (!bare && (canvas.width !== w || canvas.height !== h)) { canvas.width = w; canvas.height = h; }
     target(w, h);
     const p = projector(cam, cssW, cssH);
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
     gl.viewport(0, 0, w, h);
     gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
-    gl.clearBufferfv(gl.COLOR, 0, [...background, 1]);
+    gl.clearBufferfv(gl.COLOR, 0, bare ? [0, 0, 0, 0] : [...background, 1]);
     gl.clearBufferiv(gl.COLOR, 1, new Int32Array([-1, 0, 0, 0]));
     gl.clearBufferfv(gl.DEPTH, 0, [1]);
     gl.enable(gl.DEPTH_TEST);
@@ -876,7 +882,7 @@ export function createScene(host, events) {
     // Blending touches the colour only: an integer attachment is never blended,
     // so the ids are written whole, as the software renderer writes them.
     gl.enable(gl.BLEND);
-    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, bare ? gl.ONE : gl.ZERO, bare ? gl.ONE_MINUS_SRC_ALPHA : gl.ONE);
 
     if (palette) {
       gl.useProgram(tri.p);
@@ -891,16 +897,18 @@ export function createScene(host, events) {
       for (const name of shown) {
         const part = parts.get(name);
         if (!part || !part.count) continue;
+        if (bare && (part.offX || part.offZ)) continue;   // a region alongside
         gl.uniform2f(tri.u.uOff, part.offX, part.offZ);
         gl.uniform1i(tri.u.uIdBase, part.idBase);
         gl.bindVertexArray(part.vao);
         gl.drawArrays(gl.TRIANGLES, 0, part.count);
         // The grid goes straight after the ground, the way Surface3D draws it:
         // anything standing on a tile then covers the line under it.
-        if (name === 'ground') drawGrid(p);
+        if (name === 'ground' && !bare) drawGrid(p);
       }
       gl.bindVertexArray(null);
     }
+    if (bare) return;
 
     // The rings go over everything that is not in front of them: three pixels
     // of depth clear, so they stay visible along a crest (MapEditorPanel.ringTiles).
@@ -966,7 +974,50 @@ export function createScene(host, events) {
   function draw() {
     if (queued) return;
     queued = true;
-    requestAnimationFrame(render);
+    requestAnimationFrame(() => render());
+  }
+
+  /**
+   * The open region alone, whole, on nothing: a square canvas [side] pixels across, for the home screen. It is
+   * without the regions alongside and without the grid, the selection and the frame, and always from the same
+   * angle, because where the camera was left can be a close-up of a few tiles. Null before there is anything to draw.
+   */
+  function picture(side) {
+    if (!heights || !palette) return null;
+    const camera = { ...cam }, size = [cssW, cssH, dpr];
+    [cssW, cssH, dpr] = [side, side, 1];
+    // A region fits at zoom 1 whichever way it is turned (FIT_MARGIN).
+    Object.assign(cam, { yaw: DEFAULT_YAW, pitch: PICTURE_PITCH, zoom: 1, panX: 0, panY: 0 });
+    holdPivot([0, -(frameHeight(GRID / 2, GRID / 2) ?? 0), 0]);
+    try {
+      render(true);
+      return drawnScene(side);
+    } finally {
+      Object.assign(cam, camera);
+      [cssW, cssH, dpr] = size;
+      render();
+    }
+  }
+
+  /** What render(true) drew, read back off the card: it has the empty background the view's own canvas cannot hold. */
+  function drawnScene(side) {
+    const out = document.createElement('canvas');
+    out.width = out.height = side;
+    const g = out.getContext('2d');
+    const image = g.createImageData(side, side);
+    const rows = new Uint8Array(image.data.buffer), row = side * RGBA;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.readBuffer(gl.COLOR_ATTACHMENT0);
+    gl.readPixels(0, 0, side, side, gl.RGBA, gl.UNSIGNED_BYTE, rows);
+    // The card's first row is the bottom one.
+    const held = new Uint8Array(row);
+    for (let top = 0, bottom = side - 1; top < bottom; top++, bottom--) {
+      held.set(rows.subarray(top * row, (top + 1) * row));
+      rows.copyWithin(top * row, bottom * row, (bottom + 1) * row);
+      rows.set(held, bottom * row);
+    }
+    g.putImageData(image, 0, 0);
+    return out;
   }
 
   /** What was drawn under a point of the view, or -1. */
@@ -1166,6 +1217,7 @@ export function createScene(host, events) {
     setPalette, addTextures, setPart, clearParts, show, setHeights, setSelection, setFrame, setFrameStyle, setNpcStyle, setObjectStyle, setTileStyle, setStats,
     has: name => parts.has(name),
     idAt,
+    picture,
     tileUnder,
     dropParts,
     setBesideHeights,

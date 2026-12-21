@@ -10,10 +10,19 @@ export const state = {
   settings: null,     // as settings.get
   cacheVerdict: null, // the cache row of settings.describe
   update: null,       // as updates.check, when it found something
-  summary: null,      // as home.summary: counts from the cache
-  art: null,          // as home.art: pictures drawn from the cache
+  summary: null,      // as home.summary: what the cache is called
+  art: null,          // as home.art: the map drawn from the cache
   engineError: null,
 };
+
+/** Whether the editors read a packed cache rather than a TOML one. */
+export const usesPacked = () => !!(state.settings && state.settings.packed && state.settings.packed.use && state.settings.packed.path);
+
+/**
+ * The cache in use, as the person chose it, or null. With a packed cache that is the server's folder:
+ * the view the editors read lives in UCM's own app data, which says nothing.
+ */
+export const cachePath = () => usesPacked() ? state.settings.packed.path : (state.settings && state.settings.cache) || null;
 
 const listeners = new Map();
 export function on(name, fn) {
@@ -53,14 +62,22 @@ export async function refresh() {
   const [editors, settings, summary] = await Promise.all([
     call('editors.list'), call('settings.get'), call('home.summary'),
   ]);
+  const before = cachePath();
   state.editors = editors;
   state.settings = settings;
+  // Another cache: the map on the home screen is the old one's.
+  if (cachePath() !== before) state.art = null;
   state.summary = summary;
   state.cacheVerdict = settings.cache
     ? (await call('settings.describe', { cache: settings.cache, overrides: settings.overrides })).cache
     : null;
   emit('changed');
-  // The pictures take a few seconds the first time; everything else is up
-  // already, and they fade in when they come.
-  call('home.art').then(art => { state.art = art; emit('changed'); }).catch(() => {});
+  // The map takes a few seconds the first time; everything else is up
+  // already, and it fades in when it comes.
+  refreshArt();
+}
+
+/** Asks for the home screen's map again: the region last opened can be another one now. */
+export function refreshArt() {
+  call('home.art').then(art => { state.art = art; emit('changed'); }).catch(() => { /* the page shows without a map */ });
 }

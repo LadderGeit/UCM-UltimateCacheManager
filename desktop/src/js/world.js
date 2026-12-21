@@ -16,7 +16,8 @@
 
 import { h, ico, clear, shortPath } from './dom.js';
 import { collapsible, resizable } from './panel.js';
-import { call, status, state, on, off } from './state.js';
+import { call, status, state, on, off, refreshArt } from './state.js';
+import { finish, SIDE, SAMPLES } from './pictures.js';
 import { frameStyle, npcStyle, objectStyle, tileStyle } from './frame.js';
 import * as Dialog from './dialog.js';
 import * as Menu from './menu.js';
@@ -2365,8 +2366,20 @@ export function mount(root) {
   // For scripted runs of the real app (main.js --eval), which aim at the 3D view.
   if (window.UCM) window.UCM.world = { get scene() { return scene; }, get tiles() { return tiles; } };
 
+  /** The home screen shows the region last opened: in 3D once all of it is built, or else its map, which it is asked for here. */
+  function last() {
+    if (!doc) return null;
+    const built = scene && view === 'solid' && wantedParts().every(p => loaded.get(p) === partKey(p));
+    const drawn = built ? scene.picture(SIDE * SAMPLES) : null;
+    if (!drawn) refreshArt();
+    // Without a goTo: the editor opens on its last region by itself. The ref is how the home screen knows its map.
+    // A map from the library has a name of its own in place of a position in the world.
+    return { name: doc.base ? `region ${doc.name}` : doc.name, ref: { region: doc.name }, picture: drawn && finish(drawn, SAMPLES) };
+  }
+
   return {
     canLeave: () => settle(),
+    last,
     destroy() {
       off('changed', restyle);
       flat.destroy();

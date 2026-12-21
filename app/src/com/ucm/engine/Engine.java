@@ -454,6 +454,8 @@ public final class Engine {
                 return LOGIN.reset();
             case "login.reference":
                 return LOGIN.reference(Json.str(p, "path"));
+            case "login.picture":
+                return LOGIN.picture();
             case "login.export":
                 return LOGIN.export(Json.str(p, "path"));
             case "login.clientJar":
@@ -662,78 +664,64 @@ public final class Engine {
     // --- editors ------------------------------------------------------------------------
 
     /**
-     * The home screen's editors, in its order: id (the page's view), title, description, heading,
-     * ready yet.
+     * The editors in the order the home screen's bar has them: id (the page's view), title, what it
+     * is for in one short line, heading, ready yet.
      */
     private static final List<Map<String, Object>> EDITORS =
             List.of(
                     editor(
-                            Interfaces.EDITOR_ID,
-                            "Interface Editor",
-                            "Lay out in-game interfaces on a canvas that renders real sprites,"
-                                    + " fonts and layer clipping.",
+                            World.EDITOR_ID,
+                            "World Editor",
+                            "Edit the map, NPC spawns and objects.",
                             APPS,
                             true),
                     editor(
                             Items.EDITOR_ID,
                             "Item Manager",
-                            "Preview an item's model as the client draws it, and edit its recolours"
-                                    + " and definition fields.",
+                            "Change how items look and what they do.",
                             APPS,
                             true),
                     editor(
                             Npcs.EDITOR_ID,
                             "NPC Manager",
-                            "Duplicate a server's npcs into new ones, then change their look,"
-                                    + " right-click options, colours, levels, bonuses, attacks and"
-                                    + " behaviour, with a link to their drop table.",
+                            "Copy, change and recolour NPCs.",
                             APPS,
                             true),
                     editor(
                             Drops.EDITOR_ID,
                             "Drop Table Editor",
-                            "Edit NPC drop tables and see the real chance of every drop, worked out"
-                                + " from the weights. Point it at any folder of tables; eco, pvp"
-                                + " and even one of your own.",
+                            "Edit drops and see the real chance per kill.",
                             APPS,
                             true),
                     editor(
-                            World.EDITOR_ID,
-                            "World Editor",
-                            "Preview and edit tile flags, NPC spawns, object locations and much"
-                                    + " more.",
+                            Shops.EDITOR_ID,
+                            "Shop Manager",
+                            "Change stock and prices, and who opens a shop.",
+                            APPS,
+                            true),
+                    editor(
+                            Interfaces.EDITOR_ID,
+                            "Interface Editor",
+                            "Lay out in-game windows with real sprites.",
                             APPS,
                             true),
                     editor(
                             LoginScreen.EDITOR_ID,
                             "Login Screen Editor",
-                            "See the login screen assembled from your cache - background, logo,"
-                                    + " box, buttons - with every piece listed by sprite id and by"
-                                    + " which layer it came from. Arrange the pieces and export the"
-                                    + " result.",
+                            "Design the login screen.",
                             APPS,
-                            true),
-                    editor(
-                            Browser.EDITOR_ID,
-                            "Browser",
-                            "Search every object and npc definition in the cache by id or name,"
-                                    + " with its size, actions and model.",
-                            BROWSERS,
                             true),
                     editor(
                             Models.EDITOR_ID,
                             "Model Viewer",
-                            "Open a folder of .dat model files and turn each one round, no cache"
-                                    + " needed.",
+                            "View model files from a folder.",
                             BROWSERS,
                             true),
                     editor(
-                            Shops.EDITOR_ID,
-                            "Shop Manager",
-                            "Edit shop stock and prices in any folder of JSON shop files, with"
-                                    + " every item's name and icon. On a server that links shops"
-                                    + " by file, choose which NPCs and objects open them.",
-                            APPS,
+                            Browser.EDITOR_ID,
+                            "Browser",
+                            "Look up any object, NPC, item or sprite.",
+                            BROWSERS,
                             true));
 
     private static Map<String, Object> editor(

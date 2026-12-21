@@ -19,6 +19,7 @@ import * as Menu from './menu.js';
 const MORE_MENU_WIDTH = 230;
 import { markDirty } from './views.js';
 import { createCanvas, loadFonts } from './ifacecanvas.js';
+import { finish } from './pictures.js';
 import { pick as pickSprites } from './spritepick.js';
 import { padHex, angleDegrees, angleRaw, ANGLE_TURN } from './game.js';
 
@@ -1070,6 +1071,8 @@ export function mount(root) {
   return {
     canLeave: leaveOk,
     shown() { if (!st || !st.hasFolder) load(); },
+    // Without a ref: the editor opens on its last interface by itself.
+    last: () => doc && { name: `interface ${bare(doc.name)}`, picture: finish(canvas.picture()) },
     key(e) {
       const typing = e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT');
       const mod = e.ctrlKey || e.metaKey;

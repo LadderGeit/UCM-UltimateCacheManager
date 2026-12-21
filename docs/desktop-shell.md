@@ -16,12 +16,37 @@ npm run dist               and its installer, desktop\dist\UCM-<version>_setup.m
 ```
 
 **The engine.** `com.ucm.engine.Engine` is the Java side: settings, the
-update check and the usage count, the home screen's figures and pictures
-(`Home.java`, all drawn from your cache), and every editor. The shell's
+update check and the usage count, the home screen's cache name and map
+(`Home.java`, drawn from your cache), and every editor. The shell's
 main process starts it and speaks to it over its standard input and output,
 one JSON message per line - a pipe rather than a port, so nothing else on the
 machine can reach it, and it ends when the shell does. `EngineTests` drives a
 real engine over that pipe.
+
+**The home screen** (`src/js/home.js`) has the cache's name and every editor down the
+left, in the order of `EDITORS` in `Engine.java`, and one large picture on the right:
+what the editor pointed at, or reached with Tab, had open last. It opens on the editor
+last worked in. Under the picture are the editor's name and description, so keep that to
+one short line, and "Last opened", which opens that thing again. It fits the window at
+any size and does not scroll.
+
+A view says what it has open through `last()` in its controller (`views.js`): a name, a
+`ref` its own `goTo` takes to open it again, and a picture. It is asked as another tab
+comes to the front, as its own tab closes and as the window closes. The Browser is a
+window of its own and writes its own, a moment after a definition is picked. One is kept
+per editor, for one cache, in the window's own storage (`lastopened.js`).
+
+The pictures are drawn for this and not taken off the screen (`pictures.js`): at twice
+the size, scaled down and trimmed, on nothing, so their edges are smooth. The World
+Editor's is the open region alone, whole (`picture` in `worldgl.js`); an npc, an item, a
+monster's drops and a model file are the model at its opening angle; a shop is its first
+dozen items. An interface and the login screen are kept pixel for pixel, and nothing is
+shown larger than it was drawn.
+
+An editor nothing was opened in yet shows an example from the cache (`SHOWPIECES` in
+`game.js`), or its icon when there is none. The World Editor shows `home.art` until it
+has left its 3D view once: the region last opened in the middle of the 7 by 5 around it,
+as the Map view draws them, or Lumbridge when none was opened yet.
 
 
 **What has moved.** The Drop Table Editor runs in the shell, as a tab. It

@@ -13,8 +13,10 @@
 // (itemgl.js), opening at their inventory icon's angle.
 
 import { h, ico, clear, rowsInView, LIST_STEPS, LIST_SETTLE } from './dom.js';
-import { gameText } from './gametext.js';
-import { call, status } from './state.js';
+import { gameText, plainText } from './gametext.js';
+import { call, status, state } from './state.js';
+import { keep } from './lastopened.js';
+import { previewPicture } from './pictures.js';
 import { createTurntable } from './modelgl.js';
 import { createPlayer } from './animplayer.js';
 import { b64, createView, decode as decodeItem, PREVIEW_ZOOM } from './itemgl.js';
@@ -80,6 +82,8 @@ export function mount(root) {
     let st;
     try { st = await call('browser.state'); } catch (err) { status(err.message, 'bad'); return; }
     hasCache = st.hasCache;
+    // What is kept for the home screen is kept for a cache, and this window has read no settings of its own.
+    state.settings = await call('settings.get').catch(() => null);
     if (st.root !== cacheRoot) {
       // Another cache: nothing read from the last one applies.
       cacheRoot = st.root;
@@ -219,6 +223,14 @@ export function mount(root) {
     settle = setTimeout(() => select(id), LIST_SETTLE);
   }
 
+  /** Looked at this long (ms), a definition is what the home screen shows for the Browser, rather than one passed on the way. */
+  const KEEP_AFTER = 1500;
+  let keeping = null;
+  async function keepLast(d, p) {
+    const picture = await previewPicture(p).catch(() => null);
+    if (p === preview) keep('browser', { name: plainText(d.title), ref: { kind: p.kind, id: p.id }, picture });
+  }
+
   async function select(id, quiet = false) {
     const mine = ++pick;
     const which = kind;
@@ -232,6 +244,8 @@ export function mount(root) {
       if (mine !== pick) return;
       preview = p;
       await showPicture();
+      clearTimeout(keeping);
+      keeping = setTimeout(() => keepLast(d, p), KEEP_AFTER);
     } catch (err) {
       if (!quiet) status(err.message, 'bad');
     }
