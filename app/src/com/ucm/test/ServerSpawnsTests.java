@@ -54,6 +54,7 @@ public final class ServerSpawnsTests {
         aMoveChangesOnlyItsOwnFields();
         turningAndWanderingAreWritten();
         removingTakesTheEntryOut();
+        removingSeveralTakesOnlyThose();
         aNewNpcIsAddedBySymbol();
         aDuplicateIsANewEntry();
         anNpcWithoutASymbolIsRefused();
@@ -178,6 +179,42 @@ public final class ServerSpawnsTests {
                 !Files.exists(s.resolve("data/npcs/removed.json")));
         same("read back, one npc", 1, read(s).spawns().count());
         delete(s);
+    }
+
+    /**
+     * Several npcs picked first and then removed, as a selection is: one after another, each
+     * removal moved the text under the rest, and npcs nobody had picked went instead.
+     */
+    private static void removingSeveralTakesOnlyThose() throws Exception {
+        StringBuilder text = new StringBuilder("[\r\n");
+        for (int i = 0; i < 12; i++) {
+            text.append("  {\"npc\": \"")
+                    .append(i % 2 == 0 ? "guard" : "shopkeeper")
+                    .append("\", \"x\": ")
+                    .append(3200 + i)
+                    .append(", \"z\": 3200, \"level\": 0, \"facing\": \"south\"}")
+                    .append(i < 11 ? ",\r\n" : "\r\n");
+        }
+        text.append("]\r\n");
+        for (boolean together : new boolean[] {true, false}) {
+            Path s = server(text.toString());
+            ServerSpawns spawns = read(s);
+            NpcSpawns n = spawns.spawns();
+            // A pending move that gains a digit, before the ones removed.
+            n.moveTo(at(n, 3200, 3200), 10200, 3200);
+            List<NpcSpawns.Spawn> picked = new ArrayList<>();
+            for (int i : new int[] {8, 2, 3, 4, 11}) picked.add(at(n, 3200 + i, 3200));
+            if (together) same("five go", 5, n.removeAll(picked));
+            else for (NpcSpawns.Spawn sp : picked) n.remove(sp);
+            spawns.save(n);
+            List<Integer> left = new ArrayList<>();
+            for (NpcSpawns.Spawn sp : read(s).spawns().all()) left.add(sp.x);
+            same(
+                    "removing several " + (together ? "together" : "in turn") + " leaves the rest",
+                    List.of(10200, 3201, 3205, 3206, 3207, 3209, 3210),
+                    left);
+            delete(s);
+        }
     }
 
     private static void aNewNpcIsAddedBySymbol() throws Exception {

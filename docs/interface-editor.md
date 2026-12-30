@@ -14,9 +14,8 @@ chosen there are no sprites to draw.
 
 Beyond moving and resizing: new widgets from templates (the standard window
 frame, a blank root layer, or a tab panel with no root layer), copy and paste
-between widgets, reparenting and reordering in the layer tree, muting
-placeholder text the server overwrites at runtime (editor-only, never written),
-and showing hidden components so they can be selected. A root layer set to
+between widgets, reparenting and reordering in the layer tree, and showing hidden
+components so they can be selected. A root layer set to
 Stretch or Percent has no size of its own, so its preview size is chosen and
 remembered per widget rather than stored in the file.
 
@@ -133,5 +132,5 @@ start, so that folder is the source, and restarting the server is the rebuild.
 - **A button does nothing after rearranging components.** Its id changed, and
   the server's handler is still attached to the old number.
 - **Text says "Red dragon" and other nonsense.** That is whatever the cache
-  holds for text the server fills in at runtime. Mute it in the editor; it is
-  never written to the file.
+  holds for text the server fills in at runtime. Players see what the server
+  sends instead, so it can be left alone.

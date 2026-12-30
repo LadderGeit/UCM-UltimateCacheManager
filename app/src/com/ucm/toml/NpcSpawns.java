@@ -402,16 +402,103 @@ public final class NpcSpawns {
         return null;
     }
 
-    /** Deletes a spawn, taking its separating comma with it. */
+    /**
+     * The spawn now standing where one read earlier stood, or null if it is gone.
+     *
+     * <p>Every structural edit reads its file again, so a {@link Spawn} held across one is no longer
+     * the one in the list, and its offsets belong to text that has since moved (as {@link
+     * ItemSpawns#live}).
+     */
+    public Spawn live(Spawn like) {
+        if (like == null) {
+            return null;
+        }
+        Spawn same = null;
+        for (Spawn sp : spawns) {
+            if (sp == like) {
+                return sp;
+            }
+            if (same == null
+                    && sp.file.equals(like.file)
+                    && sp.id == like.id
+                    && sp.x == like.x
+                    && sp.y == like.y
+                    && sp.z == like.z) {
+                same = sp;
+            }
+        }
+        return same;
+    }
+
+    /**
+     * Deletes a spawn, taking its separating comma with it. Returns null, or the spawn itself when
+     * it could not be removed.
+     */
     public Spawn remove(Spawn spawn) {
-        if (spawn.entryFrom < 0) {
-            return spawn;
+        return removeAll(List.of(spawn)) == 1 ? null : spawn;
+    }
+
+    /**
+     * Deletes several spawns at once, and returns how many went.
+     *
+     * <p>Together, not one after another: removing one reads its file again, and the offsets the
+     * others were selected with then cut at the wrong places. Deleting eight npcs that way took out
+     * four others and left halves of two joined into one (reported 2026-12-30).
+     */
+    public int removeAll(List<Spawn> wanted) {
+        Map<Path, java.util.Set<Spawn>> byFile = new LinkedHashMap<>();
+        for (Spawn w : wanted) {
+            Spawn sp = live(w);
+            if (sp != null && sp.entryFrom >= 0 && sources.get(sp.file) != null) {
+                byFile.computeIfAbsent(
+                                sp.file,
+                                k ->
+                                        java.util.Collections.newSetFromMap(
+                                                new java.util.IdentityHashMap<>()))
+                        .add(sp);
+            }
         }
-        flushMoves();
-        String text = sources.get(spawn.file);
-        if (text == null) {
-            return spawn;
+        int removed = 0;
+        for (Map.Entry<Path, java.util.Set<Spawn>> e : byFile.entrySet()) {
+            Path file = e.getKey();
+            // Which ones they are in the file's order: that survives writing the pending moves in,
+            // which can shift every offset (a coordinate gaining a digit).
+            List<Integer> places = new ArrayList<>();
+            List<Spawn> here = in(file);
+            for (int i = 0; i < here.size(); i++) {
+                if (e.getValue().contains(here.get(i))) {
+                    places.add(i);
+                }
+            }
+            sources.put(file, withMoves(file));
+            reparseOne(file);
+            here = in(file);
+            // From the last to the first, so the offsets of those still to go stay true.
+            String text = sources.get(file);
+            for (int i = places.size() - 1; i >= 0; i--) {
+                text = without(text, here.get(places.get(i)));
+            }
+            sources.put(file, text);
+            dirty.add(file);
+            reparseOne(file);
+            removed += places.size();
         }
+        return removed;
+    }
+
+    /** One file's spawns, in the order it lists them. */
+    private List<Spawn> in(Path file) {
+        List<Spawn> here = new ArrayList<>();
+        for (Spawn sp : spawns) {
+            if (file.equals(sp.file)) {
+                here.add(sp);
+            }
+        }
+        return here;
+    }
+
+    /** [text] without [spawn]'s entry, whose offsets must be true for it. */
+    private static String without(String text, Spawn spawn) {
         // Swallow the comma on whichever side has one, so the array stays valid
         // whether this was the last entry or one in the middle.
         int from = spawn.entryFrom;
@@ -424,12 +511,7 @@ public final class NpcSpawns {
             to = after + 1;
             // And the indentation of the line the next entry starts on: leave
             // it and the file gains a line of trailing spaces every removal.
-            while (to < text.length()
-                    && Character.isWhitespace(text.charAt(to))
-                    && text.charAt(to) != '"') {
-                if (text.charAt(to) == '}' || text.charAt(to) == '{') {
-                    break;
-                }
+            while (to < text.length() && Character.isWhitespace(text.charAt(to))) {
                 to++;
             }
         } else {
@@ -441,11 +523,7 @@ public final class NpcSpawns {
                 from = before;
             }
         }
-        Path file = spawn.file;
-        sources.put(file, new StringBuilder(text).replace(from, to, "").toString());
-        dirty.add(file);
-        reparseOne(file);
-        return null;
+        return text.substring(0, from) + text.substring(to);
     }
 
     /** Inserts a copy of a spawn straight after it, moved one tile east. */

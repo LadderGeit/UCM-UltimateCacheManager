@@ -3183,11 +3183,30 @@ final class World {
         List<Object> select = null;
         boolean changedAny = false;
         Engine.Refused refused = null;
+        // Npcs and ground items are named by their place in one list, which an edit in the first
+        // region shifts for the next: held here as themselves, and named again when their turn
+        // comes.
+        Map<String, Object> held = new HashMap<>();
+        for (List<String> in : groups.values()) {
+            for (String ref : in) {
+                Object at = ref.startsWith("n:") || ref.startsWith("i:") ? resolve(ref) : null;
+                if (at != null) held.put(ref, at);
+            }
+        }
         for (Map.Entry<Area, List<String>> g : groups.entrySet()) {
             activate(g.getKey());
+            List<String> in = new ArrayList<>();
+            for (String ref : g.getValue()) {
+                Object at = held.get(ref);
+                String now =
+                        at instanceof NpcSpawns.Spawn sp
+                                ? refOf(sp)
+                                : at instanceof ItemSpawns.Spawn sp ? refOf(sp) : ref;
+                if (now != null) in.add(now);
+            }
             Map<String, Object> r;
             try {
-                r = run.apply(g.getValue());
+                r = run.apply(in);
             } catch (Engine.Refused e) {
                 refused = e;
                 continue;
@@ -3398,7 +3417,8 @@ final class World {
     }
 
     private String refOf(NpcSpawns.Spawn sp) {
-        int i = sp == null || spawns == null ? -1 : spawns.all().indexOf(sp);
+        NpcSpawns.Spawn live = sp == null || spawns == null ? null : spawns.live(sp);
+        int i = live == null ? -1 : spawns.all().indexOf(live);
         return i < 0 ? null : "n:" + i;
     }
 
@@ -4382,7 +4402,7 @@ final class World {
         if (things.isEmpty()) throw new Engine.Refused("Nothing selected to remove");
         snapshot();
         int objects = 0, npcs = 0, items = 0;
-        // Spawns first by identity, before any file is reparsed under them.
+        List<NpcSpawns.Spawn> goneNpcs = new ArrayList<>();
         for (int i = 0; i < things.size(); i++) {
             Object at = things.get(i);
             int[] place = places.get(i);
@@ -4394,10 +4414,11 @@ final class World {
                 itemSpawns.remove(sp);
                 items++;
             } else if (at instanceof NpcSpawns.Spawn sp) {
-                spawns.remove(sp);
-                npcs++;
+                goneNpcs.add(sp);
             }
         }
+        // Together: each removal reads the file again under the others.
+        if (!goneNpcs.isEmpty()) npcs = spawns.removeAll(goneNpcs);
         edited(false, objects + items > 0, npcs > 0);
         List<String> parts = new ArrayList<>();
         if (objects > 0) parts.add(plural(objects, "object"));
@@ -4694,7 +4715,8 @@ final class World {
         }
         if (things.isEmpty()) return unchanged("");
         snapshot();
-        boolean ground = false, objects = false, npcs = false;
+        boolean ground = false, objects = false;
+        List<NpcSpawns.Spawn> goneNpcs = new ArrayList<>();
         for (int i = 0; i < things.size(); i++) {
             Object at = things.get(i);
             int[] p = places.get(i);
@@ -4703,8 +4725,7 @@ final class World {
                 if (t != null) t.objects.remove(loc);
                 objects = true;
             } else if (at instanceof NpcSpawns.Spawn sp) {
-                spawns.remove(sp);
-                npcs = true;
+                goneNpcs.add(sp);
             } else if (at instanceof ItemSpawns.Spawn sp) {
                 itemSpawns.remove(sp);
                 objects = true;
@@ -4719,7 +4740,8 @@ final class World {
                 ground = true;
             }
         }
-        edited(ground, objects, npcs);
+        if (!goneNpcs.isEmpty()) spawns.removeAll(goneNpcs);
+        edited(ground, objects, !goneNpcs.isEmpty());
         return answer("", List.of());
     }
 

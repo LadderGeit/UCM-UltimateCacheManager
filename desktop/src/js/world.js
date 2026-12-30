@@ -1407,7 +1407,10 @@ export function mount(root) {
       ], 'Save options');
     if (!got) return;
     await edit({ op: 'npcFields', ref: p.ref, fields: { direction: got.direction, walkRange: got.walkRange, world: got.world } });
-    await writeOptions('npc', f.id, o.slots.map((_, i) => got[`slot${i}`]));
+    // Only when they changed: they are written into the cache, which a packed one refuses, and
+    // turning an npc is no reason to be told so.
+    const options = o.slots.map((_, i) => got[`slot${i}`]);
+    if (options.some((v, i) => v !== o.slots[i])) await writeOptions('npc', f.id, options);
   }
 
   async function objectOptions(p) {
@@ -1419,7 +1422,10 @@ export function mount(root) {
     const got = await form(`Options for ${o.name}`,
       `These belong to object ${id} and change every placement of it, not just this one. Leave a slot empty for no option.`,
       [{ group: 'Right-click options' }, ...slotFields(o.slots)], 'Save options');
-    if (got) await writeOptions('object', id, o.slots.map((_, i) => got[`slot${i}`]));
+    if (!got) return;
+    const options = o.slots.map((_, i) => got[`slot${i}`]);
+    if (options.some((v, i) => v !== o.slots[i])) await writeOptions('object', id, options);
+    else status('No change');
   }
 
   function objectIdOf(p) {

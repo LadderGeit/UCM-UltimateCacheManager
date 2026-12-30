@@ -17,6 +17,7 @@ import { call, status } from './state.js';
 import * as Dialog from './dialog.js';
 import * as Menu from './menu.js';
 import { pick } from './itempicker.js';
+import { gameText, plainText } from './gametext.js';
 import { markDirty } from './views.js';
 import { definitionPicture } from './pictures.js';
 
@@ -190,7 +191,7 @@ export function mountServer(root) {
       h('div.dwho',
         trail.length ? h('button.dback', { onclick: back, title: 'Back to the table this one was opened from' },
           `\u2190 Back to ${display(trail[trail.length - 1])}`) : null,
-        h('h1.display', doc.title),
+        h('h1.display', gameText(doc.title)),
         h('div.dsub',
           doc.kind === 'npc' ? h('span', { title: 'The npcs this table is for, by symbol name' }, npcs.length ? npcs.join(', ') : 'no npcs')
             : doc.item ? h('span', { title: 'The item that opens this table, by symbol name' }, `${doc.item.symbol} (${doc.item.id})`)
@@ -293,7 +294,7 @@ export function mountServer(root) {
     return h('div.drow', { class: it.skipped ? 'skipped' : null }, [
       h('div.c-name', h('span'),
         h('img.icon36', { 'data-item': it.iconId, alt: '', src: icons.get(it.iconId) || null, draggable: 'false' }),
-        h('div.nm-wrap', h('span.nm', { title: it.obj ? `${it.label} - ${it.obj}` : it.label }, it.label),
+        h('div.nm-wrap', h('span.nm', { title: it.obj ? `${plainText(it.label)} - ${it.obj}` : plainText(it.label) }, gameText(it.label)),
           it.skipped ? h('span.dwarn', { title: it.skipped }, ico('alert'), it.skipped) : null)),
       h('span.derived', it.amount || '1'),
       h('span'),
@@ -323,8 +324,8 @@ export function mountServer(root) {
         h('img.icon36', { 'data-item': it.iconId, alt: '', src: icons.get(it.iconId) || null, draggable: 'false' }),
         h('div.nm-wrap',
           it.link
-            ? h('span.nm', h('button.dlink', { onclick: () => follow(it.link), title: it.kind === 'table' ? 'Open this shared table' : it.kind === 'clue' ? 'Open the reward casket\'s table' : 'Open the box\'s own table' }, it.label), ...tags)
-            : h('span.nm', { title: it.obj ? `${it.label} - ${it.obj}` : it.label }, it.label, ...tags),
+            ? h('span.nm', h('button.dlink', { onclick: () => follow(it.link), title: it.kind === 'table' ? 'Open this shared table' : it.kind === 'clue' ? 'Open the reward casket\'s table' : 'Open the box\'s own table' }, gameText(it.label)), ...tags)
+            : h('span.nm', { title: it.obj ? `${plainText(it.label)} - ${it.obj}` : plainText(it.label) }, gameText(it.label), ...tags),
           it.chance ? h('span.dhow', { title: it.chance }, it.chance) : null,
           it.fresh ? h('span.dhow', 'New: in the game from the server\'s next start') : null,
           warn ? h('span.dwarn', { title: warn }, ico('alert'), warn) : null)),
@@ -452,7 +453,7 @@ export function mountServer(root) {
       ...(doc.sections.find(s => s.key === 'MAIN')?.tables || []).filter(t => !t.raid).map(t => ({ label: t.name, section: 'MAIN', table: t.table })),
     ].filter(p => p.section !== it.section || p.table !== it.table);
     const items = [
-      it.link ? { label: it.kind === 'table' ? `Open ${it.label}` : `Open the ${display(it.link)} ${it.kind === 'clue' ? 'casket ' : ''}table`, action: () => follow(it.link) } : null,
+      it.link ? { label: it.kind === 'table' ? `Open ${plainText(it.label)}` : `Open the ${display(it.link)} ${it.kind === 'clue' ? 'casket ' : ''}table`, action: () => follow(it.link) } : null,
       it.link ? '-' : null,
       it.kind === 'item' || it.kind === 'clue' ? { label: 'Change item…', action: () => changeItem(it) } : null,
       { label: 'Add drop below', action: () => addItem(it.section, it.index + 1, it.table) },
@@ -671,7 +672,7 @@ export function mountServer(root) {
   return {
     canLeave: leaveOk,
     shown() { ensureLoaded(); },
-    last: () => doc && { name: doc.title, ref: { table: doc.name }, picture: subject && definitionPicture(subject.kind, subject.ids) },
+    last: () => doc && { name: plainText(doc.title), ref: { table: doc.name }, picture: subject && definitionPicture(subject.kind, subject.ids) },
     /** Opens table [table] ("monsters/Goblin"), from a link elsewhere: the NPC Manager's drops. */
     async goTo({ table }) {
       await ensureLoaded();

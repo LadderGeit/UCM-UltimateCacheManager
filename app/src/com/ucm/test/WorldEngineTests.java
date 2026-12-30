@@ -1470,6 +1470,8 @@ public final class WorldEngineTests {
                         && String.valueOf(saved.get("said")).contains("into 1_patches")
                         && !Boolean.TRUE.equals(doc.get("dirty")));
 
+        severalNpcsAtOnce(from, to);
+
         Map<String, Object> hs =
                 result(ask(from, to, "world.surface", Map.of("plane", 0, "beside", List.of(0, 1))));
         same("its heights, for the rings", 65 * 65, ints((String) hs.get("corners")).length);
@@ -1521,6 +1523,70 @@ public final class WorldEngineTests {
                 "after which the region is the patch, and saves there",
                 "1_patches".equals(doc.get("layer")) && doc.get("savesTo") == null);
         Files.writeString(patch1010, patchWas);
+    }
+
+    /**
+     * Removing and cutting several npcs, in the open region and the one north of it together: those
+     * and no others. Each removal reads the spawn file again, which used to leave the rest of the
+     * selection pointing at other npcs (reported 2026-12-30).
+     */
+    @SuppressWarnings("unchecked")
+    private static void severalNpcsAtOnce(BufferedReader from, BufferedWriter to)
+            throws Exception {
+        List<String> tiles =
+                List.of(
+                        "t:50:50:0",
+                        "t:51:50:0",
+                        "t:52:50:0",
+                        "t:53:50:0",
+                        "b:0:1:t:20:10:0",
+                        "b:0:1:t:21:10:0",
+                        "b:0:1:t:22:10:0");
+        for (int x = 50; x <= 53; x++)
+            edit(from, to, Map.of("op", "add", "kind", "npc", "id", 1, "x", x, "y", 50));
+        for (int x = 20; x <= 22; x++) {
+            edit(
+                    from,
+                    to,
+                    Map.of(
+                            "op", "add", "kind", "npc", "id", 1, "x", x, "y", 74, "frame", true));
+        }
+        for (String t : tiles) check("an npc stands on " + t, npcOn(from, to, t) != null);
+        for (String op : List.of("remove", "cut")) {
+            List<String> refs = new ArrayList<>();
+            for (String t : tiles)
+                if (!t.equals("t:53:50:0") && !t.equals("b:0:1:t:22:10:0"))
+                    refs.add(npcOn(from, to, t));
+            edit(from, to, Map.of("op", op, "refs", refs));
+            List<String> left = new ArrayList<>();
+            for (String t : tiles) if (npcOn(from, to, t) != null) left.add(t);
+            same(
+                    op + " of several npcs across two regions takes those and no others",
+                    List.of("t:53:50:0", "b:0:1:t:22:10:0"),
+                    left);
+            doc =
+                    (Map<String, Object>)
+                            result(ask(from, to, "world.undo", Map.of())).get("document");
+            for (String t : tiles)
+                check(op + " undone puts back " + t, npcOn(from, to, t) != null);
+        }
+        for (int i = 0; i < tiles.size(); i++)
+            doc =
+                    (Map<String, Object>)
+                            result(ask(from, to, "world.undo", Map.of())).get("document");
+    }
+
+    /** The reference of the npc on a tile, or null when none stands there. */
+    @SuppressWarnings("unchecked")
+    private static String npcOn(BufferedReader from, BufferedWriter to, String tile)
+            throws Exception {
+        for (Object s : Json.list(inspect(from, to, List.of(tile)), "sections")) {
+            for (Object it : (List<Object>) ((Map<String, Object>) s).get("items")) {
+                Map<String, Object> m = (Map<String, Object>) it;
+                if (String.valueOf(m.get("ref")).startsWith("n:")) return (String) m.get("ref");
+            }
+        }
+        return null;
     }
 
     // --- editing

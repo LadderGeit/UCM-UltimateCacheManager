@@ -13,6 +13,7 @@ import { call, status } from './state.js';
 import * as Dialog from './dialog.js';
 import * as Menu from './menu.js';
 import { pick } from './itempicker.js';
+import { gameText, plainText } from './gametext.js';
 import { placePicker } from './worlddialogs.js';
 import { markDirty } from './views.js';
 import { stackText } from './game.js';
@@ -170,7 +171,7 @@ export function mount(root) {
       h('div.dwho',
         h('h1.display', doc.title || doc.name),
         h('div.dsub',
-          paid ? h('span', `Paid in ${paid}`) : null,
+          paid ? h('span', 'Paid in ', gameText(paid)) : null,
           doc.count != null ? h('span', `${n(doc.count)} ${doc.count === 1 ? 'item' : 'items'}${doc.count > doc.max ? ` · the window holds ${n(doc.max)}` : ''}`) : null,
           h('span.mono.selectable', { title: doc.file }, shortPath(doc.file)),
           doc.isNew ? h('span.tag', 'New - not saved yet') : null),
@@ -210,7 +211,7 @@ export function mount(root) {
     const value = kind === 'item'
       ? h('button.btn.small.scur', { onclick: chooseCurrencyItem, title: 'Choose the item the shop takes' },
         cur.itemId != null ? h('img.icon36', { 'data-item': cur.itemId, alt: '', src: icons.get(cur.itemId) || null, draggable: 'false' }) : null,
-        h('span', cur.label || cur.value || 'Choose…'))
+        h('span', gameText(cur.label || cur.value || 'Choose…')))
       : textInput(cur.value || '', v => edit({ op: 'top', field: 'currency', value: `${kind}:${v}` }), CURRENCY_KINDS.find(c => c.kind === kind).hint, 'wide');
     return h('div.sfields',
       field('Title', textInput(doc.title || '', v => edit({ op: 'top', field: 'title', value: v }), 'The name at the top of the shop window', 'wide')),
@@ -265,7 +266,7 @@ export function mount(root) {
       h('span.grip', { title: 'Drag to move' }),
       h('img.icon36', { 'data-item': it.itemId, alt: '', src: icons.get(it.itemId) || null, draggable: 'false' }),
       h('div.nm-wrap',
-        h('span.nm', { title: it.symbol ? `${it.label} - ${it.symbol}` : it.label }, it.label,
+        h('span.nm', { title: it.symbol ? `${plainText(it.label)} - ${it.symbol}` : plainText(it.label) }, gameText(it.label),
           it.symbol && it.symbol !== it.label ? h('span.faint.mono.ssym', it.symbol) : it.id != null ? h('span.faint.mono.ssym', `#${it.id}`) : null),
         it.problem ? h('span.dwarn', { title: it.problem }, ico('alert'), it.problem) : null)),
     textInput(it.price == null ? '' : n(it.price), set('price'), 'The price, in the shop\'s currency'),
@@ -319,7 +320,7 @@ export function mount(root) {
     const shelf = doc.items.slice(0, doc.max);
     return h('section.dsec.spreview',
       h('header.dsec-head', h('span.dsec-icon', ico('grid')), h('h3', doc.title || doc.name)),
-      shelf.length ? h('div.sshelf', shelf.map(it => h('span.sslot', { class: it.problem ? 'off' : null, title: `${it.label}\n${n(it.price)} ${doc.currencyLabel || ''}` },
+      shelf.length ? h('div.sshelf', shelf.map(it => h('span.sslot', { class: it.problem ? 'off' : null, title: `${plainText(it.label)}\n${n(it.price)} ${doc.currencyLabel || ''}` },
         h('img', { 'data-item': it.itemId, alt: '', src: icons.get(it.itemId) || null, draggable: 'false' }),
         h('span.sstock', Number.isFinite(Number(it.stock)) ? stackText(Number(it.stock)) : ''))))
         : h('div.drow.empty', h('span.faint', 'An empty shelf.')));
